@@ -932,6 +932,8 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
             for music_address in music_addresses:
                 rom.write_byte(music_address, music)
 
+    rom.write_byte(0x18018F, 0x01 if local_world.options.wallmasters_stay_dead else 0x00)
+
     if local_world.options.map_shuffle:
         rom.write_byte(0x155C9, local_random.choice([0x11, 0x16]))  # Randomize GT music too with map shuffle
 
