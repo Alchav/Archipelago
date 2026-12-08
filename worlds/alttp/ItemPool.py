@@ -660,6 +660,8 @@ def generate_itempool(world: "ALTTPWorld"):
         if has_ut_enemy_shuffle:
             _apply_ut_enemy_shuffle_state(world)
 
+    world.setup_puzzle_shuffle()
+
     multiworld.itempool += items
 
     if world.options.retro_caves:

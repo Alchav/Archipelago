@@ -19,6 +19,7 @@ from .Items import (item_init_table, item_name_groups, item_table, GetBeemizerIt
                     small_key_name_to_key_ring_option)
 from .Options import ALTTPOptions, small_key_shuffle
 from .PotShuffle import generate_pot_shuffle
+from .PuzzleShuffle import apply_puzzle_pot_modifications, generate_puzzle_shuffle
 from .Regions import lookup_name_to_id, create_regions, mark_light_world_regions, lookup_vanilla_location_to_entrance, \
     is_main_entrance, key_drop_data
 from .Rom import TokenRom, patch_rom, apply_rom_settings, \
@@ -353,6 +354,7 @@ class ALTTPWorld(World):
         self.enemy_combat_model = None
         self.enemy_shuffle_state = None
         self.pot_shuffle_state = None
+        self.puzzle_shuffle_state = None
         self.logical_heart_containers = 10
         self.logical_heart_pieces = 24
         super(ALTTPWorld, self).__init__(*args, **kwargs)
@@ -474,6 +476,13 @@ class ALTTPWorld(World):
             self.options.non_local_items.value -= item_name_groups['Crystals']
 
     create_dungeons = create_dungeons
+
+    def setup_puzzle_shuffle(self) -> None:
+        if not self.options.randomize_puzzles:
+            return
+        if self.puzzle_shuffle_state is None:
+            self.puzzle_shuffle_state = generate_puzzle_shuffle(self)
+        self.pot_shuffle_state = apply_puzzle_pot_modifications(self.pot_shuffle_state, self.puzzle_shuffle_state)
 
     def create_regions(self):
         player = self.player
@@ -1009,6 +1018,7 @@ class ALTTPWorld(World):
                             "open_pyramid", "big_key_shuffle", "small_key_shuffle", "compass_shuffle", "map_shuffle",
                             "progressive", "swordless", "retro_bow", "retro_caves", "shop_item_slots",
                             "boss_shuffle", "pot_shuffle", "enemy_shuffle", "key_drop_shuffle", "bombless_start",
+                            "randomize_puzzles",
                             "randomize_shop_inventories", "shuffle_shop_inventories", "shuffle_capacity_upgrades",
                             "randomize_damage_classes", "preserve_melee_damage_classes",
                             "max_attacks_in_logic", "entrance_shuffle",

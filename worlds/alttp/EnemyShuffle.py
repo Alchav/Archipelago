@@ -1649,10 +1649,6 @@ def _get_room_constraint_sprites(room: DungeonEnemyRoom) -> tuple[DungeonEnemySp
     return room.all_sprites or room.sprites
 
 
-def _get_room_constraint_sprites(room: DungeonEnemyRoom) -> tuple[DungeonEnemySprite, ...]:
-    return room.all_sprites or room.sprites
-
-
 def get_possible_dungeon_sprite_groups(state: EnemyShuffleState, room: DungeonEnemyRoom) -> tuple[DungeonSpriteGroup, ...]:
     do_not_update = _get_room_do_not_update_alternative_requirements(state.sprite_requirements, room)
     usable_groups = tuple(

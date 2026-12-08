@@ -7,6 +7,33 @@ import worlds.Files
 LTTPJPN10HASH: str = "03a63945398191337e896e5771f77173"
 RANDOMIZERBASEHASH: str = "60e5e73577b95984ee66f38b4b1a5d08"
 ROM_PLAYER_LIMIT: int = 255
+HINT_READ_TABLE_ADDRESS: int = 0x1863B0
+HINT_READ_TABLE_SIZE: int = 0x100
+HINT_READ_FLAGS_SIZE: int = 13
+BOSS_PRIZE_DUNGEON_COUNTER_ADDRESSES: dict[str, int] = {
+    "Eastern Palace - Prize": 0x187002,
+    "Desert Palace - Prize": 0x187003,
+    "Tower of Hera - Prize": 0x18700A,
+    "Palace of Darkness - Prize": 0x187006,
+    "Swamp Palace - Prize": 0x187005,
+    "Skull Woods - Prize": 0x187008,
+    "Thieves' Town - Prize": 0x18700B,
+    "Ice Palace - Prize": 0x187009,
+    "Misery Mire - Prize": 0x187007,
+    "Turtle Rock - Prize": 0x18700C,
+}
+BOSS_PRIZE_DUNGEON_COUNTER_DEFAULTS: dict[str, int] = {
+    "Eastern Palace - Prize": 6,
+    "Desert Palace - Prize": 6,
+    "Tower of Hera - Prize": 6,
+    "Palace of Darkness - Prize": 14,
+    "Swamp Palace - Prize": 10,
+    "Skull Woods - Prize": 8,
+    "Thieves' Town - Prize": 8,
+    "Ice Palace - Prize": 8,
+    "Misery Mire - Prize": 8,
+    "Turtle Rock - Prize": 12,
+}
 VANILLA_DIG_PRIZES = bytes((
     0xB2, 0xD8, 0xD8, 0xD8, 0xD8, 0xD8, 0xD8, 0xD8,
     0xD8, 0xD9, 0xD9, 0xD9, 0xD9, 0xD9, 0xDA, 0xDA,
@@ -45,39 +72,13 @@ VANILLA_BONK_PRIZES = bytes((
     0xDB, 0x79, 0xE3, 0x45, 0xAC, 0x79, 0xE3, 0xDB,
     0xDB, 0xE3, 0xE3, 0x79, 0xD8, 0xDD,
 ))
-HINT_READ_TABLE_ADDRESS: int = 0x1863B0
-HINT_READ_TABLE_SIZE: int = 0x100
-HINT_READ_FLAGS_SIZE: int = 13
-BOSS_PRIZE_DUNGEON_COUNTER_ADDRESSES: dict[str, int] = {
-    "Eastern Palace - Prize": 0x187002,
-    "Desert Palace - Prize": 0x187003,
-    "Tower of Hera - Prize": 0x18700A,
-    "Palace of Darkness - Prize": 0x187006,
-    "Swamp Palace - Prize": 0x187005,
-    "Skull Woods - Prize": 0x187008,
-    "Thieves' Town - Prize": 0x18700B,
-    "Ice Palace - Prize": 0x187009,
-    "Misery Mire - Prize": 0x187007,
-    "Turtle Rock - Prize": 0x18700C,
-}
-BOSS_PRIZE_DUNGEON_COUNTER_DEFAULTS: dict[str, int] = {
-    "Eastern Palace - Prize": 6,
-    "Desert Palace - Prize": 6,
-    "Tower of Hera - Prize": 6,
-    "Palace of Darkness - Prize": 14,
-    "Swamp Palace - Prize": 10,
-    "Skull Woods - Prize": 8,
-    "Thieves' Town - Prize": 8,
-    "Ice Palace - Prize": 8,
-    "Misery Mire - Prize": 8,
-    "Turtle Rock - Prize": 12,
-}
 
 import io
 import json
 import hashlib
 import logging
 import os
+import pkgutil
 import random
 import struct
 import threading
@@ -104,6 +105,7 @@ from .Items import item_table, item_name_groups, progression_items, key_ring_tab
 from .EntranceShuffle import door_addresses
 from .Graphics import patch_boss_prize_crystal_sprite_data
 from .Options import small_key_shuffle
+from .PuzzleShuffle import get_turtle_rock_peg_order_hint
 
 if TYPE_CHECKING:
     from . import ALTTPWorld
@@ -289,6 +291,77 @@ def _encrypt_range(rom, startaddress: int, length: int, key: bytes, cryptography
         rom.write_bytes(startaddress + i, bytearray(data))
 
 
+class TokenRom:
+    orig_buffer = None
+
+    def __init__(self, token_patch: "LttPDeltaPatch", name=None, hash=None):
+        self.name = name
+        self.hash = hash
+        self.token_patch = token_patch
+        self._written_bytes: dict[int, int] = {}
+
+    def read_byte(self, address: int) -> int:
+        try:
+            return self._written_bytes[address]
+        except KeyError as e:
+            raise RuntimeError(f"Token-only ALttP ROM tried to read unwritten byte {address:#x}") from e
+
+    def write_byte(self, address: int, value: int):
+        self.write_bytes(address, (value,))
+
+    def write_bytes(self, startaddress: int, values: Collection[SupportsIndex]) -> None:
+        values = bytes(values)
+        for offset, value in enumerate(values):
+            self._written_bytes[startaddress + offset] = value
+        self.token_patch.write_bytes(startaddress, values)
+
+    def write_int16(self, address: int, value: int):
+        self.write_bytes(address, int16_as_bytes(value))
+
+    def write_int32(self, address: int, value: int):
+        self.write_bytes(address, int32_as_bytes(value))
+
+    def write_int16s(self, startaddress: int, values):
+        for i, value in enumerate(values):
+            self.write_int16(startaddress + (i * 2), value)
+
+    def write_int32s(self, startaddress: int, values):
+        for i, value in enumerate(values):
+            self.write_int32(startaddress + (i * 4), value)
+
+    def copy_bytes(self, destination: int, source: int, length: int) -> None:
+        self.token_patch.write_token(worlds.Files.APTokenTypes.COPY, destination, (length, source))
+
+    def get_hash(self) -> str:
+        h = hashlib.md5()
+        h.update(self.token_patch.get_token_binary())
+        return h.hexdigest()
+
+
+class ProcedureRom:
+    def __init__(self, rom: bytes | bytearray):
+        self.buffer = bytearray(rom)
+
+    def read_byte(self, address: int) -> int:
+        return self.buffer[address]
+
+    def write_byte(self, address: int, value: int):
+        self.buffer[address] = value
+
+    def write_bytes(self, startaddress: int, values: Collection[SupportsIndex]) -> None:
+        values = bytes(values)
+        self.buffer[startaddress:startaddress + len(values)] = values
+
+    def write_int16(self, address: int, value: int):
+        self.write_bytes(address, int16_as_bytes(value))
+
+    def write_int32(self, address: int, value: int):
+        self.write_bytes(address, int32_as_bytes(value))
+
+    def get_bytes(self) -> bytes:
+        return bytes(self.buffer)
+
+
 class AdjusterRom:
     def __init__(self, file: str, vanilla_rom: Optional[str] = None, name=None, hash=None):
         self.name = name
@@ -376,77 +449,6 @@ class AdjusterRom:
             self.buffer, mode, offset_collections=offsets_array, random_colors=next_color_generator())
 
 
-class TokenRom:
-    orig_buffer = None
-
-    def __init__(self, token_patch: "LttPDeltaPatch", name=None, hash=None):
-        self.name = name
-        self.hash = hash
-        self.token_patch = token_patch
-        self._written_bytes: dict[int, int] = {}
-
-    def read_byte(self, address: int) -> int:
-        try:
-            return self._written_bytes[address]
-        except KeyError as e:
-            raise RuntimeError(f"Token-only ALttP ROM tried to read unwritten byte {address:#x}") from e
-
-    def write_byte(self, address: int, value: int):
-        self.write_bytes(address, (value,))
-
-    def write_bytes(self, startaddress: int, values: Collection[SupportsIndex]) -> None:
-        values = bytes(values)
-        for offset, value in enumerate(values):
-            self._written_bytes[startaddress + offset] = value
-        self.token_patch.write_bytes(startaddress, values)
-
-    def write_int16(self, address: int, value: int):
-        self.write_bytes(address, int16_as_bytes(value))
-
-    def write_int32(self, address: int, value: int):
-        self.write_bytes(address, int32_as_bytes(value))
-
-    def write_int16s(self, startaddress: int, values):
-        for i, value in enumerate(values):
-            self.write_int16(startaddress + (i * 2), value)
-
-    def write_int32s(self, startaddress: int, values):
-        for i, value in enumerate(values):
-            self.write_int32(startaddress + (i * 4), value)
-
-    def copy_bytes(self, destination: int, source: int, length: int) -> None:
-        self.token_patch.write_token(worlds.Files.APTokenTypes.COPY, destination, (length, source))
-
-    def get_hash(self) -> str:
-        h = hashlib.md5()
-        h.update(self.token_patch.get_token_binary())
-        return h.hexdigest()
-
-
-class ProcedureRom:
-    def __init__(self, rom: bytes | bytearray):
-        self.buffer = bytearray(rom)
-
-    def read_byte(self, address: int) -> int:
-        return self.buffer[address]
-
-    def write_byte(self, address: int, value: int):
-        self.buffer[address] = value
-
-    def write_bytes(self, startaddress: int, values: Collection[SupportsIndex]) -> None:
-        values = bytes(values)
-        self.buffer[startaddress:startaddress + len(values)] = values
-
-    def write_int16(self, address: int, value: int):
-        self.write_bytes(address, int16_as_bytes(value))
-
-    def write_int32(self, address: int, value: int):
-        self.write_bytes(address, int32_as_bytes(value))
-
-    def get_bytes(self) -> bytes:
-        return bytes(self.buffer)
-
-
 def read_byte_or_default(rom, address: int, default: int) -> int:
     try:
         return rom.read_byte(address)
@@ -506,6 +508,7 @@ def apply_random_sprite_on_event(rom: TokenRom | AdjusterRom, sprite, local_rand
                         logging.info(f"Sprite {spritename} was not found.")
             else:
                 sprites = list(set(_sprite_table.values()))  # convert to list and remove dupes
+                sprites.sort(key=lambda x: x.name)
         else:
             sprites.append(sprite)
         if sprites:
@@ -907,6 +910,7 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
                     or local_world.options.enemy_health != 'default' or local_world.options.enemy_damage != 'default'
                     or local_world.options.randomize_damage_classes != 'vanilla'
                     or local_world.options.pot_shuffle or local_world.options.bush_shuffle
+                    or local_world.options.randomize_puzzles
                     or local_world.options.killable_thieves)
 
     # patch items
@@ -966,11 +970,11 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
             location_address = old_location_address_to_new_location_address.get(location.address, location.address)
             rom.write_byte(location_address, itemid)
 
+    rom.write_byte(0x18018F, 0x01 if local_world.options.wallmasters_stay_dead else 0x00)
+
     rom.write_byte(0x18018E, 0x01 if local_world.options.boss_prize_shuffle else 0x00)
     if local_world.options.boss_prize_shuffle:
         rom.token_patch.add_boss_prize_crystal_sprite_patch()
-
-    rom.write_byte(0x18018F, 0x01 if local_world.options.wallmasters_stay_dead else 0x00)
 
     if local_world.options.map_shuffle:
         rom.write_byte(0x155C9, local_random.choice([0x11, 0x16]))  # Randomize GT music too with map shuffle
@@ -1078,7 +1082,8 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         credits_total += len(boss_prize_location_table)
         for location_name in boss_prize_location_table:
             counter_address = BOSS_PRIZE_DUNGEON_COUNTER_ADDRESSES[location_name]
-            rom.write_byte(counter_address, BOSS_PRIZE_DUNGEON_COUNTER_DEFAULTS[location_name] + 1)
+            counter = read_byte_or_default(rom, counter_address, BOSS_PRIZE_DUNGEON_COUNTER_DEFAULTS[location_name])
+            rom.write_byte(counter_address, counter + 1)
 
     # collection rate address: 238C37
     first_top, first_bot = credits_digit((credits_total / 100) % 10)
@@ -1436,7 +1441,7 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         rom.write_byte(0x180169, 0x02)  # lock aga/ganon tower door with crystals in inverted
     rom.write_byte(0x180171,
                    0x01 if local_world.ganon_at_pyramid else 0x00)  # Enable respawning on pyramid after ganon death
-    rom.write_byte(0x180173, 0x01)  # Bob is enabled
+    rom.write_byte(0x180173, 0x00)  # Bob is disabled
     rom.write_byte(0x180168, 0x08)  # Spike Cave Damage
     rom.write_bytes(0x18016B, [0x04, 0x02, 0x01])  # Set spike cave and MM spike room Cape usage
     rom.write_bytes(0x18016E, [0x04, 0x08, 0x10])  # Set spike cave and MM spike room Cape usage
@@ -1907,17 +1912,24 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         from . import EnemizerPatches as enemizer_patches
         from .EnemyShuffle import apply_enemy_shuffle
         from .PotShuffle import apply_pot_shuffle
+        from .PuzzleShuffle import apply_puzzle_shuffle
 
         enemizer_patches.apply_enemizer_base_patch(rom)
         enemy_shuffle_state = getattr(local_world, "enemy_shuffle_state", None)
         combat_model = getattr(local_world, "enemy_combat_model", None)
         combat_model = getattr(enemy_shuffle_state, "combat_model", None) or combat_model
+        existing_combat_model = combat_model
+        base_combat_model = combat_model or enemizer_patches.VANILLA_COMBAT_MODEL
+        if local_world.options.killable_thieves:
+            base_combat_model = enemizer_patches.with_killable_thief_combat_model(base_combat_model)
+            combat_model = base_combat_model
         damage_class_key = enemizer_patches._option_key(local_world.options.randomize_damage_classes)
         enemy_health_key = enemizer_patches._option_key(local_world.options.enemy_health)
-        if combat_model is None and damage_class_key != enemizer_patches.VANILLA_RANDOMIZE_DAMAGE_CLASSES:
+        if existing_combat_model is None and damage_class_key != enemizer_patches.VANILLA_RANDOMIZE_DAMAGE_CLASSES:
             combat_model = enemizer_patches.build_randomized_damage_class_combat_model(
                 local_world.random,
                 damage_class_key,
+                base_combat_model,
                 max_attacks_in_logic=local_world.options.max_attacks_in_logic.value,
                 enemy_health_key=enemy_health_key,
                 item_pool_key=enemizer_patches._option_key(getattr(local_world.options, "item_pool", "normal")),
@@ -1973,6 +1985,10 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         pot_shuffle_state = getattr(local_world, "pot_shuffle_state", None)
         if local_world.options.pot_shuffle and pot_shuffle_state is not None:
             apply_pot_shuffle(rom, pot_shuffle_state)
+
+        puzzle_shuffle_state = getattr(local_world, "puzzle_shuffle_state", None)
+        if local_world.options.randomize_puzzles and puzzle_shuffle_state is not None:
+            apply_puzzle_shuffle(rom, puzzle_shuffle_state, pot_shuffle_state)
 
     # Write title screen Code
     hashint = int(rom.get_hash(), 16)
@@ -2664,6 +2680,9 @@ def get_in_game_hint_data(multiworld: MultiWorld, player: int):
                 this_hint = location + " contains " + hint_text(hinted_location.item) + "."
                 set_item_hint(text_key, this_hint, [hinted_location])
 
+        if w.options.randomize_puzzles and hint_locations:
+            set_text(hint_locations.pop(0), get_turtle_rock_peg_order_hint(w.puzzle_shuffle_state))
+
         # Lastly we write hints to show where certain interesting items are.
         items_to_hint = RelevantItems.copy()
         if w.options.small_key_shuffle.hints_useful:
@@ -2700,10 +2719,12 @@ def get_in_game_hint_data(multiworld: MultiWorld, player: int):
     track_item_hint("tablet_ether_book", [multiworld.get_location("Ether Tablet", player)])
     track_item_hint("tablet_bombos_book", [multiworld.get_location("Bombos Tablet", player)])
     track_item_hint("bomb_shop", [
-        multiworld.find_item("Crystal (Ice Palace)", player),
-        multiworld.find_item("Crystal (Misery Mire)", player),
+        find_item_hint_location(multiworld, "Crystal (Ice Palace)", player),
+        find_item_hint_location(multiworld, "Crystal (Misery Mire)", player),
     ])
-    track_item_hint("sahasrahla_bring_courage", [multiworld.find_item("Pendant of Courage", player)])
+    track_item_hint("sahasrahla_bring_courage", [
+        find_item_hint_location(multiworld, "Pendant of Courage", player)
+    ])
 
     hint_entries = []
     for flag, (text_key, locations) in enumerate(item_hint_locations_by_text.items()):
@@ -2745,6 +2766,10 @@ def write_strings(rom: TokenRom, multiworld: MultiWorld, player: int):
     def hint_text(dest, ped_hint=False):
         return get_hint_text(multiworld, player, dest, ped_hint)
 
+    def clear_hint_text(dest) -> str:
+        text = hint_text(dest)
+        return text[3:] if text.startswith("in ") else text
+
     # We still need the older hints of course. Those are done here.
 
     silverarrows = multiworld.find_item_locations('Silver Bow', player, True)
@@ -2776,14 +2801,14 @@ def write_strings(rom: TokenRom, multiworld: MultiWorld, player: int):
     ]
     bomb_shop_crystal_locations = [location for location in bomb_shop_crystal_locations if location]
     if len(bomb_shop_crystal_locations) == 2:
-        if w.options.boss_prize_shuffle:
+        if multiworld.worlds[player].options.boss_prize_shuffle:
             tt['bomb_shop'] = 'Big Bomb?\nMy supply is sealed until the crystals are found %s and %s.' % (
                 hint_text(bomb_shop_crystal_locations[0]), hint_text(bomb_shop_crystal_locations[1]))
         else:
             tt['bomb_shop'] = 'Big Bomb?\nMy supply is blocked until you clear %s and %s.' % (
                 clear_hint_text(bomb_shop_crystal_locations[0]), clear_hint_text(bomb_shop_crystal_locations[1]))
     elif bomb_shop_crystal_locations:
-        if w.options.boss_prize_shuffle:
+        if multiworld.worlds[player].options.boss_prize_shuffle:
             tt['bomb_shop'] = 'Big Bomb?\nMy supply is sealed until a crystal is found %s.' % (
                 hint_text(bomb_shop_crystal_locations[0]))
         else:
@@ -3464,8 +3489,9 @@ class LttPDeltaPatch(worlds.Files.APProcedurePatch, worlds.Files.APTokenMixin):
     def write_contents(self, opened_zipfile) -> None:
         self.procedure = self.get_procedure()
         if "basepatch.bsdiff4" not in self.files:
-            with open(local_path("data", "basepatch.bsdiff4"), "rb") as basepatch_file:
-                basepatch = basepatch_file.read()
+            basepatch = pkgutil.get_data(__name__, "basepatch.bsdiff4")
+            if basepatch is None:
+                raise FileNotFoundError("Could not load ALttP basepatch.bsdiff4")
             self.write_file("basepatch.bsdiff4", basepatch)
 
         token_data = self.get_token_binary()
