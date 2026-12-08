@@ -15,11 +15,13 @@ class TestDungeon(LTTPTestBase):
         self.remove_exits = []      # Block dungeon exits
         self._build_dungeon_world()
 
-    def _build_dungeon_world(self, pot_shuffle_state=None):
+    def _build_dungeon_world(self, pot_shuffle_state=None, enemy_health_value=None):
         self.world_setup()
         self.multiworld.worlds[1].difficulty_requirements = difficulties['normal']
         self.multiworld.worlds[1].options.bombless_start.value = True
         self.multiworld.worlds[1].options.shuffle_capacity_upgrades.value = 2
+        if enemy_health_value is not None:
+            self.multiworld.worlds[1].options.enemy_health.value = enemy_health_value
         if pot_shuffle_state is not None:
             self.multiworld.worlds[1].options.pot_shuffle.value = True
             self.multiworld.worlds[1].pot_shuffle_state = pot_shuffle_state
@@ -49,6 +51,29 @@ class TestDungeon(LTTPTestBase):
             0x8B: (FilledPot(112, 12, POT_KEY),),
             0x56: (FilledPot(100, 6, POT_KEY),),
             0xBC: (FilledPot(102, 4, POT_KEY),),
+        }
+        if overrides:
+            state.update(overrides)
+        return state
+
+    def rebuild_with_pot_shuffle(self, pot_shuffle_state=None):
+        self._build_dungeon_world(pot_shuffle_state=pot_shuffle_state)
+
+    def rebuild_with_enemy_health(self, enemy_health_value):
+        self._build_dungeon_world(enemy_health_value=enemy_health_value)
+
+    @staticmethod
+    def get_test_pot_shuffle_state(overrides=None):
+        state = {
+            0x36: (FilledPot(10, 16, POT_KEY),),
+            0x16: (FilledPot(188, 3, POT_KEY),),
+            0x0A: (FilledPot(100, 7, POT_SWITCH),),
+            0x8B: (FilledPot(112, 12, POT_KEY),),
+            0xB8: (
+                FilledPot(96, 13, 11),
+                FilledPot(88, 16, 11),
+                FilledPot(104, 16, POT_SWITCH),
+            ),
         }
         if overrides:
             state.update(overrides)

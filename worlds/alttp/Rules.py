@@ -10,18 +10,57 @@ from worlds.generic.Rules import (add_item_rule, add_rule, forbid_item,
 from . import OverworldGlitchRules
 from .Bosses import GanonDefeatRule
 from .BossPrizeData import boss_prize_locations
-from .Items import item_factory, item_name_groups, item_table, progression_items, small_key_name_to_key_ring
+from .EnemyLogicTargets import (
+    AGA_TOWER_CIRCLE_OF_POTS_TOP_HALF,
+    AGA_TOWER_ENTRANCE_TOP_LEFT,
+    CASTLE_TOWER_CIRCLE_OF_POTS_KEY_DROP,
+    EASTERN_BIG_KEY_ROOM,
+    EASTERN_DARK_EYEGORE_KEY_DROP,
+    EASTERN_PRE_ARMOS_ROOM,
+    DESERT_BEAMOS_HELLWAY_BOTTOM_LEFT,
+    DESERT_EAST_ENTRANCE_TOP_RIGHT,
+    GANONS_TOWER_MINI_HELMASAUR_KEY_DROP,
+    GANONS_TOWER_GAUNTLET_123_ROOM,
+    GANONS_TOWER_GAUNTLET_45_ROOM,
+    GANONS_TOWER_MIMICS_BOTTOM_HALF,
+    GANONS_TOWER_TILE_TORCH_PUZZLE_TOP_LEFT,
+    GANONS_TOWER_WIZZROBES_TOP_HALF,
+    ICE_PALACE_COMPASS_ROOM,
+    ICE_PALACE_CONVEYOR_HELLWAY_TOP_RIGHT,
+    ICE_PALACE_JELLY_KEY_DROP,
+    ICE_PALACE_PENGATORS_ROOM,
+    HYRULE_CASTLE_BIG_KEY_DROP,
+    HYRULE_CASTLE_BOOMERANG_GUARD_KEY_DROP,
+    HYRULE_CASTLE_MAP_GUARD_KEY_DROP,
+    HERA_HARDHAT_BEETLES_BOTTOM_RIGHT,
+    HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM,
+    MISERY_MIRE_WIZZROBES_ROOM,
+    MIMIC_CAVE_ROOM,
+    MINI_MOLDORM_CAVE_ROOM,
+    POD_NORTH_MIMICS_BOTTOM_LEFT,
+    POD_TURTLE_ROOM_BOTTOM_LEFT,
+    POD_SOUTH_MIMICS_TOP_LEFT,
+    SEWERS_KEY_RAT_KEY_DROP,
+    SKULL_WOODS_SPIKE_CORNER_KEY_DROP,
+    THIEVES_TOWN_JAIL_CELLS_TOP_LEFT,
+    TURTLE_ROCK_POKEY_1_KEY_DROP,
+    TURTLE_ROCK_POKEY_2_KEY_DROP,
+    TURTLE_ROCK_BIG_CHEST_ROOM_TOP_LEFT,
+)
+from .Items import item_factory, item_name_groups, item_table, progression_items
 from .Options import small_key_shuffle
 from .OverworldGlitchRules import overworld_glitches_rules
 from .PotShuffle import POT_KEY, POT_SWITCH, get_unique_pot_item_position
 from .Regions import LTTPRegionType, location_table
-from .StateHelpers import (can_extend_magic, can_kill_most_things,
+from .StateHelpers import (can_extend_magic, can_clear_enemy_region, can_clear_enemy_regions,
+                           can_kill_enemy_sprite,
+                           can_kill_key_drop_enemy,
                            can_lift_heavy_rocks, can_lift_rocks,
                            can_melt_things, can_retrieve_tablet,
-                           can_shoot_arrows, has_beam_sword, has_crystals,
-                           has_fire_source, has_hearts, has_melee_weapon,
+                           can_pass_evil_barrier, can_shoot_arrows, has_beam_sword, has_crystals,
+                           has_fire_source, has_hearts,
                            has_misery_mire_medallion, has_sword, has_turtle_rock_medallion,
-                           has_triforce_pieces, can_use_bombs, can_bomb_or_bonk,
+                           has_triforce_pieces, can_use_bombs, can_bomb_or_bonk, can_use_medallions,
                            can_activate_crystal_switch, can_kill_standard_start)
 from .SubClasses import ALttPLocation
 from .UnderworldGlitchRules import underworld_glitches_rules
@@ -32,25 +71,14 @@ if TYPE_CHECKING:
 
 SWAMP_HOOKSHOT_ROOM_ID = 0x36
 SWAMP_HOOKSHOT_TOP_RIGHT_POTS = frozenset(((108, 4), (112, 4)))
-SWAMP_TRENCH_2_ROOM_ID = 0x35
-SWAMP_TRENCH_2_TOP_LEFT_KEY_POTS = frozenset(((20, 8), (24, 8), (28, 8), (32, 8), (36, 8)))
 SWAMP_WATERWAY_ROOM_ID = 0x16
 SWAMP_WATERWAY_VANILLA_POT = (188, 3)
-SKULL_WEST_LOBBY_ROOM_ID = 0x56
-SKULL_WEST_LOBBY_TOP_LEFT_POTS = frozenset((
-    (20, 6), (40, 6), (24, 7), (36, 7), (12, 8),
-    (48, 8), (24, 9), (36, 9), (20, 10), (40, 10),
-))
-THIEVES_TOWN_HALLWAY_ROOM_ID = 0xBC
-THIEVES_TOWN_HALLWAY_BOMBS_ONLY_POTS = frozenset(((28, 27), (32, 27)))
-THIEVES_TOWN_HALLWAY_TOP_RIGHT_POTS = frozenset(((86, 4), (102, 4)))
-THIEVES_TOWN_HALLWAY_BIG_KEY_AND_SMALL_KEY_POTS = frozenset(((48, 20), (48, 28), (12, 28), (12, 20)))
-THIEVES_TOWN_HALLWAY_SWITCH_ACCESS_POTS = frozenset(((138, 3), (178, 3), (138, 12), (178, 12), (28, 21), (32, 21)))
 POD_STALFOS_BASEMENT_ROOM_ID = 0x0A
 POD_STALFOS_BASEMENT_BOMB_SWITCH_POTS = frozenset(((156, 17), (160, 17)))
 GT_CONVEYOR_CROSS_ROOM_ID = 0x8B
 GT_CONVEYOR_CROSS_TOP_RIGHT_POTS = frozenset(((76, 12), (112, 12)))
-GT_CONVEYOR_CROSS_BOTTOM_RIGHT_POTS = frozenset(((76, 20), (76, 28)))
+EP_BIG_KEY_ROOM_ID = 0xB8
+EP_BIG_KEY_VANILLA_SWITCH_POT = (104, 16)
 
 
 def _get_shuffled_pot_item_position(world: "ALTTPWorld", room_id: int, item: int) -> tuple[int, int]:
@@ -59,22 +87,10 @@ def _get_shuffled_pot_item_position(world: "ALTTPWorld", room_id: int, item: int
     return get_unique_pot_item_position(world.pot_shuffle_state, room_id, item)
 
 
-dungeon_completion_locations = (
-    'Eastern Palace - Prize', 'Desert Palace - Prize', 'Tower of Hera - Prize',
-    'Palace of Darkness - Prize', 'Swamp Palace - Prize', 'Skull Woods - Prize',
-    "Thieves' Town - Prize", 'Ice Palace - Prize', 'Misery Mire - Prize',
-    'Turtle Rock - Prize', 'Agahnim 1', 'Agahnim 2',
-)
-
-
-def has_reachable_dungeons(state: CollectionState, player: int, count: int) -> bool:
-    if count <= 0:
+def _eastern_big_key_chest_needs_room_clear(world: "ALTTPWorld") -> bool:
+    if not world.options.pot_shuffle:
         return True
-    reachable_dungeons = sum(
-        state.can_reach(location_name, 'Location', player)
-        for location_name in dungeon_completion_locations
-    )
-    return reachable_dungeons >= count
+    return _get_shuffled_pot_item_position(world, EP_BIG_KEY_ROOM_ID, POT_SWITCH) == EP_BIG_KEY_VANILLA_SWITCH_POT
 
 
 def set_rules(world: "ALTTPWorld"):
@@ -303,8 +319,10 @@ def global_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_location('Library', player), lambda state: state.has('Pegasus Boots', player))
 
     if world.options.enemy_shuffle:
-        set_rule(multiworld.get_location('Mimic Cave', player), lambda state: state.has('Hammer', player) and
-                                                                              can_kill_most_things(state, player, 4))
+        set_rule(
+            multiworld.get_location('Mimic Cave', player),
+            lambda state: state.has('Hammer', player) and can_clear_enemy_region(state, player, MIMIC_CAVE_ROOM)
+        )
     else:
         set_rule(multiworld.get_location('Mimic Cave', player), lambda state: state.has('Hammer', player)
                                                                               and ((state.multiworld.worlds[player].options.enemy_health in ("easy", "default")
@@ -339,11 +357,11 @@ def global_rules(multiworld: MultiWorld, player: int):
                                                                                              or state.has_any(["Fire Rod", "Cane of Somaria"], player))
     set_rule(multiworld.get_location('Paradox Cave Upper - Left', player), lambda state: can_use_bombs(state, player))
     set_rule(multiworld.get_location('Paradox Cave Upper - Right', player), lambda state: can_use_bombs(state, player))
-    set_rule(multiworld.get_location('Mini Moldorm Cave - Far Left', player), lambda state: can_kill_most_things(state, player, 4))
-    set_rule(multiworld.get_location('Mini Moldorm Cave - Left', player), lambda state: can_kill_most_things(state, player, 4))
-    set_rule(multiworld.get_location('Mini Moldorm Cave - Far Right', player), lambda state: can_kill_most_things(state, player, 4))
-    set_rule(multiworld.get_location('Mini Moldorm Cave - Right', player), lambda state: can_kill_most_things(state, player, 4))
-    set_rule(multiworld.get_location('Mini Moldorm Cave - Generous Guy', player), lambda state: can_kill_most_things(state, player, 4))
+    set_rule(multiworld.get_location('Mini Moldorm Cave - Far Left', player), lambda state: can_clear_enemy_region(state, player, MINI_MOLDORM_CAVE_ROOM))
+    set_rule(multiworld.get_location('Mini Moldorm Cave - Left', player), lambda state: can_clear_enemy_region(state, player, MINI_MOLDORM_CAVE_ROOM))
+    set_rule(multiworld.get_location('Mini Moldorm Cave - Far Right', player), lambda state: can_clear_enemy_region(state, player, MINI_MOLDORM_CAVE_ROOM))
+    set_rule(multiworld.get_location('Mini Moldorm Cave - Right', player), lambda state: can_clear_enemy_region(state, player, MINI_MOLDORM_CAVE_ROOM))
+    set_rule(multiworld.get_location('Mini Moldorm Cave - Generous Guy', player), lambda state: can_clear_enemy_region(state, player, MINI_MOLDORM_CAVE_ROOM))
     set_rule(multiworld.get_location('Hype Cave - Bottom', player), lambda state: can_use_bombs(state, player))
     set_rule(multiworld.get_location('Hype Cave - Middle Left', player), lambda state: can_use_bombs(state, player))
     set_rule(multiworld.get_location('Hype Cave - Middle Right', player), lambda state: can_use_bombs(state, player))
@@ -371,70 +389,93 @@ def global_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_location('Hookshot Cave - Bottom Left', player), lambda state: state.has('Hookshot', player))
 
     set_rule(multiworld.get_location('Hyrule Castle - Map Guard Key Drop', player),
-             lambda state: can_kill_most_things(state, player, 1))
+             lambda state: can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_MAP_GUARD_KEY_DROP))
 
     set_rule(multiworld.get_entrance('Sewers Door', player),
              lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 4) or (
-                     world.options.small_key_shuffle == small_key_shuffle.option_universal and world.options.mode == 'standard'))  # standard universal small keys cannot access the shop
+                     world.options.small_key_shuffle == small_key_shuffle.option_universal and world.options.mode == 'standard') or (
+                     world.options.mode == "standard"
+                     and location_has_small_key_or_ring(
+                         state, 'Sewers - Key Rat Key Drop', 'Small Key (Hyrule Castle)', player)
+                     and state._lttp_has_key('Small Key (Hyrule Castle)', player, 3)))  # standard universal small keys cannot access the shop
     set_rule(multiworld.get_entrance('Sewers Back Door', player),
              lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 4))
     set_rule(multiworld.get_entrance('Sewers Secret Room', player), lambda state: can_bomb_or_bonk(state, player))
 
     set_rule(multiworld.get_entrance('Agahnim 1', player),
-             lambda state: has_sword(state, player) and state._lttp_has_key('Small Key (Agahnims Tower)', player, 4))
+             lambda state: has_sword(state, player)
+             and state._lttp_has_key('Small Key (Agahnims Tower)', player, 4)
+             and can_clear_enemy_regions(
+                 state,
+                 player,
+                 AGA_TOWER_ENTRANCE_TOP_LEFT,
+                 AGA_TOWER_CIRCLE_OF_POTS_TOP_HALF,
+             ))
 
-    set_rule(multiworld.get_location('Castle Tower - Room 03', player), lambda state: can_kill_most_things(state, player, 4))
+    set_rule(multiworld.get_location('Castle Tower - Room 03', player),
+             lambda state: can_clear_enemy_region(state, player, AGA_TOWER_ENTRANCE_TOP_LEFT))
     set_rule(multiworld.get_location('Castle Tower - Dark Maze', player),
-             lambda state: can_kill_most_things(state, player, 4) and state._lttp_has_key('Small Key (Agahnims Tower)',
-                                                                                   player))
+             lambda state: can_clear_enemy_region(state, player, AGA_TOWER_ENTRANCE_TOP_LEFT)
+             and state._lttp_has_key('Small Key (Agahnims Tower)', player))
     set_rule(multiworld.get_location('Castle Tower - Dark Archer Key Drop', player),
-             lambda state: can_kill_most_things(state, player, 4) and state._lttp_has_key('Small Key (Agahnims Tower)',
-                                                                                   player, 2))
+             lambda state: can_clear_enemy_region(state, player, AGA_TOWER_ENTRANCE_TOP_LEFT)
+             and state._lttp_has_key('Small Key (Agahnims Tower)', player, 2))
     set_rule(multiworld.get_location('Castle Tower - Circle of Pots Key Drop', player),
-             lambda state: can_kill_most_things(state, player, 4) and state._lttp_has_key('Small Key (Agahnims Tower)',
-                                                                                   player, 3))
+             lambda state: can_clear_enemy_regions(
+                 state,
+                 player,
+                 AGA_TOWER_ENTRANCE_TOP_LEFT,
+                 AGA_TOWER_CIRCLE_OF_POTS_TOP_HALF,
+             )
+             and state._lttp_has_key('Small Key (Agahnims Tower)', player, 3))
     set_always_allow(multiworld.get_location('Eastern Palace - Big Key Chest', player),
                      lambda state, item: item.name == 'Big Key (Eastern Palace)' and item.player == player)
+    eastern_big_key_chest_needs_room_clear = _eastern_big_key_chest_needs_room_clear(world)
     set_rule(multiworld.get_location('Eastern Palace - Big Key Chest', player),
-             lambda state: can_kill_most_things(state, player, 5) and (state._lttp_has_key('Small Key (Eastern Palace)',
+             lambda state: (not eastern_big_key_chest_needs_room_clear or can_clear_enemy_region(state, player, EASTERN_BIG_KEY_ROOM)) and
+             (state._lttp_has_key('Small Key (Eastern Palace)',
              player, 2) or ((location_item_name(state, 'Eastern Palace - Big Key Chest', player)
                              == ('Big Key (Eastern Palace)', player) and state.has('Small Key (Eastern Palace)',
                                                                                    player)))))
     set_rule(multiworld.get_location('Eastern Palace - Dark Eyegore Key Drop', player),
-             lambda state: state.has('Big Key (Eastern Palace)', player) and can_kill_most_things(state, player, 1))
+             lambda state: state.has('Big Key (Eastern Palace)', player) and can_kill_key_drop_enemy(state, player, EASTERN_DARK_EYEGORE_KEY_DROP))
     set_rule(multiworld.get_location('Eastern Palace - Big Chest', player),
              lambda state: state.has('Big Key (Eastern Palace)', player))
-    # not bothering to check for can_kill_most_things in the rooms leading to boss, as if you can kill a boss you should
-    # be able to get through these rooms
     ep_boss = multiworld.get_location('Eastern Palace - Boss', player)
     add_rule(ep_boss, lambda state: state.has('Big Key (Eastern Palace)', player) and
                                     state._lttp_has_key('Small Key (Eastern Palace)', player, 2) and
+                                    can_clear_enemy_region(state, player, EASTERN_PRE_ARMOS_ROOM) and
                                     ep_boss.parent_region.dungeon.boss.can_defeat(state))
     ep_prize = multiworld.get_location('Eastern Palace - Prize', player)
     add_rule(ep_prize, lambda state: state.has('Big Key (Eastern Palace)', player) and
                                      state._lttp_has_key('Small Key (Eastern Palace)', player, 2) and
+                                     can_clear_enemy_region(state, player, EASTERN_PRE_ARMOS_ROOM) and
                                      ep_prize.parent_region.dungeon.boss.can_defeat(state))
-    if not world.options.enemy_shuffle:
-        add_rule(ep_boss, lambda state: can_shoot_arrows(state, player))
-        add_rule(ep_prize, lambda state: can_shoot_arrows(state, player))
-
-    # You can always kill the Stalfos' with the pots on easy/normal
-    if world.options.enemy_health in ("hard", "expert") or world.options.enemy_shuffle:
-        stalfos_rule = lambda state: can_kill_most_things(state, player, 4)
-        for location in ['Eastern Palace - Compass Chest', 'Eastern Palace - Big Chest',
-                         'Eastern Palace - Dark Square Pot Key', 'Eastern Palace - Dark Eyegore Key Drop',
-                         'Eastern Palace - Big Key Chest', 'Eastern Palace - Boss', 'Eastern Palace - Prize']:
-            add_rule(multiworld.get_location(location, player), stalfos_rule)
 
     set_rule(multiworld.get_location('Desert Palace - Big Chest', player), lambda state: state.has('Big Key (Desert Palace)', player))
     set_rule(multiworld.get_location('Desert Palace - Torch', player), lambda state: state.has('Pegasus Boots', player))
 
     set_rule(multiworld.get_entrance('Desert Palace East Wing', player), lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 4))
-    set_rule(multiworld.get_location('Desert Palace - Big Key Chest', player), lambda state: can_kill_most_things(state, player, 3))
-    set_rule(multiworld.get_location('Desert Palace - Beamos Hall Pot Key', player), lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 2) and can_kill_most_things(state, player, 4))
-    set_rule(multiworld.get_location('Desert Palace - Desert Tiles 2 Pot Key', player), lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 3) and can_kill_most_things(state, player, 4))
-    add_rule(multiworld.get_location('Desert Palace - Prize', player), lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 4) and state.has('Big Key (Desert Palace)', player) and has_fire_source(state, player) and state.multiworld.get_location('Desert Palace - Prize', player).parent_region.dungeon.boss.can_defeat(state))
-    add_rule(multiworld.get_location('Desert Palace - Boss', player), lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 4) and state.has('Big Key (Desert Palace)', player) and has_fire_source(state, player) and state.multiworld.get_location('Desert Palace - Boss', player).parent_region.dungeon.boss.can_defeat(state))
+    set_rule(multiworld.get_location('Desert Palace - Big Key Chest', player),
+             lambda state: can_clear_enemy_region(state, player, DESERT_EAST_ENTRANCE_TOP_RIGHT))
+    set_rule(multiworld.get_location('Desert Palace - Beamos Hall Pot Key', player),
+             lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 2)
+             and can_clear_enemy_region(state, player, DESERT_BEAMOS_HELLWAY_BOTTOM_LEFT))
+    set_rule(multiworld.get_location('Desert Palace - Desert Tiles 2 Pot Key', player),
+             lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 3)
+             and can_clear_enemy_region(state, player, DESERT_BEAMOS_HELLWAY_BOTTOM_LEFT))
+    add_rule(multiworld.get_location('Desert Palace - Prize', player),
+             lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 4)
+             and state.has('Big Key (Desert Palace)', player)
+             and has_fire_source(state, player)
+             and can_clear_enemy_region(state, player, DESERT_BEAMOS_HELLWAY_BOTTOM_LEFT)
+             and state.multiworld.get_location('Desert Palace - Prize', player).parent_region.dungeon.boss.can_defeat(state))
+    add_rule(multiworld.get_location('Desert Palace - Boss', player),
+             lambda state: state._lttp_has_key('Small Key (Desert Palace)', player, 4)
+             and state.has('Big Key (Desert Palace)', player)
+             and has_fire_source(state, player)
+             and can_clear_enemy_region(state, player, DESERT_BEAMOS_HELLWAY_BOTTOM_LEFT)
+             and state.multiworld.get_location('Desert Palace - Boss', player).parent_region.dungeon.boss.can_defeat(state))
 
     # logic patch to prevent placing a crystal in Desert that's required to reach the required keys
     if not (world.options.small_key_shuffle and world.options.big_key_shuffle):
@@ -442,15 +483,11 @@ def global_rules(multiworld: MultiWorld, player: int):
 
     set_rule(multiworld.get_location('Tower of Hera - Basement Cage', player), lambda state: can_activate_crystal_switch(state, player))
     set_rule(multiworld.get_location('Tower of Hera - Map Chest', player), lambda state: can_activate_crystal_switch(state, player))
-    set_rule(multiworld.get_entrance('Tower of Hera Small Key Door', player), lambda state: can_activate_crystal_switch(state, player) and (state._lttp_has_key('Small Key (Tower of Hera)', player) or location_has_small_key_or_ring(state, 'Tower of Hera - Big Key Chest', 'Small Key (Tower of Hera)', player)))
-    set_rule(multiworld.get_entrance('Tower of Hera Big Key Door', player), lambda state: can_activate_crystal_switch(state, player) and state.has('Big Key (Tower of Hera)', player))
-    if world.options.enemy_shuffle:
-        add_rule(multiworld.get_entrance('Tower of Hera Big Key Door', player), lambda state: can_kill_most_things(state, player, 3))
-    else:
-        add_rule(multiworld.get_entrance('Tower of Hera Big Key Door', player),
-                 lambda state: (has_melee_weapon(state, player) or (state.has('Silver Bow', player)
-                                and can_shoot_arrows(state, player)) or state.has("Cane of Byrna", player)
-                                or state.has("Cane of Somaria", player)))
+    set_rule(multiworld.get_entrance('Tower of Hera Small Key Door', player), lambda state: can_activate_crystal_switch(state, player) and (state._lttp_has_key('Small Key (Tower of Hera)', player) or location_item_name(state, 'Tower of Hera - Big Key Chest', player) == ('Small Key (Tower of Hera)', player)))
+    set_rule(multiworld.get_entrance('Tower of Hera Big Key Door', player),
+             lambda state: can_activate_crystal_switch(state, player)
+             and state.has('Big Key (Tower of Hera)', player)
+             and can_clear_enemy_region(state, player, HERA_HARDHAT_BEETLES_BOTTOM_RIGHT))
     set_rule(multiworld.get_location('Tower of Hera - Big Chest', player), lambda state: state.has('Big Key (Tower of Hera)', player))
     set_rule(multiworld.get_location('Tower of Hera - Big Key Chest', player), lambda state: has_fire_source(state, player))
     if world.options.accessibility != 'full':
@@ -468,6 +505,8 @@ def global_rules(multiworld: MultiWorld, player: int):
         set_rule(swamp_hookshot_pot_key, lambda state: state._lttp_has_key('Small Key (Swamp Palace)', player, 3) and state.has('Hammer', player) and state.has('Hookshot', player))
     set_rule(multiworld.get_entrance('Swamp Palace (West)', player), lambda state: state._lttp_has_key('Small Key (Swamp Palace)', player, 6))
     set_rule(multiworld.get_location('Swamp Palace - Big Chest', player), lambda state: state.has('Big Key (Swamp Palace)', player))
+    add_rule(multiworld.get_location('Swamp Palace - Entrance', player),
+             lambda state: can_kill_enemy_sprite(state, player, "Water Tektite"))
     if world.options.accessibility != 'full':
         allow_self_locking_items(multiworld.get_location('Swamp Palace - Big Chest', player), 'Big Key (Swamp Palace)')
     set_rule(multiworld.get_entrance('Swamp Palace (North)', player), lambda state: state.has('Hookshot', player) and state._lttp_has_key('Small Key (Swamp Palace)', player, 5))
@@ -475,37 +514,28 @@ def global_rules(multiworld: MultiWorld, player: int):
         forbid_item(multiworld.get_location('Swamp Palace - Entrance', player), 'Big Key (Swamp Palace)', player)
     add_rule(multiworld.get_location('Swamp Palace - Prize', player), lambda state: state._lttp_has_key('Small Key (Swamp Palace)', player, 6))
     add_rule(multiworld.get_location('Swamp Palace - Boss', player), lambda state: state._lttp_has_key('Small Key (Swamp Palace)', player, 6))
-    if world.options.pot_shuffle and _get_shuffled_pot_item_position(world, SWAMP_TRENCH_2_ROOM_ID, POT_KEY) in SWAMP_TRENCH_2_TOP_LEFT_KEY_POTS:
-        add_rule(multiworld.get_location('Swamp Palace - Trench 2 Pot Key', player),
-                 lambda state: state._lttp_has_key('Small Key (Swamp Palace)', player, 6))
     if world.options.pot_shuffle and _get_shuffled_pot_item_position(world, SWAMP_WATERWAY_ROOM_ID, POT_KEY) != SWAMP_WATERWAY_VANILLA_POT:
         set_rule(multiworld.get_location('Swamp Palace - Waterway Pot Key', player), lambda state: can_use_bombs(state, player))
 
     set_rule(multiworld.get_entrance('Thieves Town Big Key Door', player), lambda state: state.has('Big Key (Thieves Town)', player))
-    thieves_town_hallway_pot_key = multiworld.get_location('Thieves\' Town - Hallway Pot Key', player)
-    if world.options.pot_shuffle:
-        hallway_key_position = _get_shuffled_pot_item_position(world, THIEVES_TOWN_HALLWAY_ROOM_ID, POT_KEY)
-        if hallway_key_position in THIEVES_TOWN_HALLWAY_BOMBS_ONLY_POTS:
-            set_rule(thieves_town_hallway_pot_key, lambda state: can_use_bombs(state, player))
-        elif hallway_key_position in THIEVES_TOWN_HALLWAY_TOP_RIGHT_POTS:
-            set_rule(thieves_town_hallway_pot_key, lambda state: state.has('Big Key (Thieves Town)', player))
-        elif hallway_key_position in THIEVES_TOWN_HALLWAY_BIG_KEY_AND_SMALL_KEY_POTS:
-            set_rule(thieves_town_hallway_pot_key, lambda state: state.has('Big Key (Thieves Town)', player)
-                     and state._lttp_has_key('Small Key (Thieves Town)', player))
-        elif hallway_key_position in THIEVES_TOWN_HALLWAY_SWITCH_ACCESS_POTS:
-            set_rule(thieves_town_hallway_pot_key, lambda state: state.has('Big Key (Thieves Town)', player)
-                     and state._lttp_has_key('Small Key (Thieves Town)', player)
-                     and can_activate_crystal_switch(state, player))
-        else:
-            set_rule(thieves_town_hallway_pot_key, lambda state: state.has('Big Key (Thieves Town)', player))
-    else:
-        set_rule(thieves_town_hallway_pot_key, lambda state: state.has('Big Key (Thieves Town)', player))
+    thieves_town_jail_cells_rule = (
+        lambda state: can_lift_rocks(state, player)
+        or can_clear_enemy_region(state, player, THIEVES_TOWN_JAIL_CELLS_TOP_LEFT)
+    )
     if world.dungeons["Thieves Town"].boss.enemizer_name == "Blind":
-        set_rule(multiworld.get_entrance('Blind Fight', player), lambda state: state._lttp_has_key('Small Key (Thieves Town)', player, 3) and can_use_bombs(state, player))
+        set_rule(multiworld.get_entrance('Blind Fight', player),
+                 lambda state: state._lttp_has_key('Small Key (Thieves Town)', player, 3)
+                 and can_use_bombs(state, player)
+                 and thieves_town_jail_cells_rule(state))
     set_rule(multiworld.get_location('Thieves\' Town - Big Chest', player),
-             lambda state: ((state._lttp_has_key('Small Key (Thieves Town)', player, 3)) or location_has_small_key_or_ring(state, 'Thieves\' Town - Big Chest', 'Small Key (Thieves Town)', player) and state._lttp_has_key('Small Key (Thieves Town)', player, 2)) and state.has('Hammer', player))
+             lambda state: (((state._lttp_has_key('Small Key (Thieves Town)', player, 3))
+                             or (location_item_name(state, 'Thieves\' Town - Big Chest', player) == ("Small Key (Thieves Town)", player))
+                             and state._lttp_has_key('Small Key (Thieves Town)', player, 2))
+                            and state.has('Hammer', player)
+                            and thieves_town_jail_cells_rule(state)))
     set_rule(multiworld.get_location('Thieves\' Town - Blind\'s Cell', player),
-             lambda state: state._lttp_has_key('Small Key (Thieves Town)', player))
+             lambda state: state._lttp_has_key('Small Key (Thieves Town)', player)
+             and thieves_town_jail_cells_rule(state))
     if world.options.accessibility != 'full' and not world.options.key_drop_shuffle:
         set_always_allow(multiworld.get_location('Thieves\' Town - Big Chest', player), lambda state, item: is_small_key_or_ring_item(item, 'Small Key (Thieves Town)', player))
     set_rule(multiworld.get_location('Thieves\' Town - Attic', player), lambda state: state._lttp_has_key('Small Key (Thieves Town)', player, 3))
@@ -513,25 +543,54 @@ def global_rules(multiworld: MultiWorld, player: int):
              lambda state: state._lttp_has_key('Small Key (Thieves Town)', player))
 
     # We need so many keys in the SW doors because they are all reachable as the last door (except for the door to mothula)
-    set_rule(multiworld.get_entrance('Skull Woods First Section South Door', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
-    set_rule(multiworld.get_entrance('Skull Woods First Section (Right) North Door', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
-    set_rule(multiworld.get_entrance('Skull Woods First Section West Door', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
-    set_rule(multiworld.get_entrance('Skull Woods First Section (Left) Door to Exit', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
+    def has_skull_woods_spike_key_self_lock(state: CollectionState) -> bool:
+        return (
+            not world.options.key_drop_shuffle
+            and state._lttp_has_key('Small Key (Skull Woods)', player, 4)
+            and location_has_small_key_or_ring(
+                state,
+                'Skull Woods - Spike Corner Key Drop',
+                'Small Key (Skull Woods)',
+                player,
+            )
+            and can_kill_key_drop_enemy(state, player, SKULL_WOODS_SPIKE_CORNER_KEY_DROP)
+        )
+
+    def has_skull_woods_first_section_keys(state: CollectionState) -> bool:
+        return state._lttp_has_key('Small Key (Skull Woods)', player, 5) or has_skull_woods_spike_key_self_lock(state)
+
+    set_rule(multiworld.get_entrance('Skull Woods First Section South Door', player), has_skull_woods_first_section_keys)
+    set_rule(multiworld.get_entrance('Skull Woods First Section (Right) North Door', player), has_skull_woods_first_section_keys)
+    set_rule(multiworld.get_entrance('Skull Woods First Section West Door', player), has_skull_woods_first_section_keys)
+    set_rule(multiworld.get_entrance('Skull Woods First Section (Left) Door to Exit', player), has_skull_woods_first_section_keys)
     set_rule(multiworld.get_location('Skull Woods - Big Chest', player), lambda state: state.has('Big Key (Skull Woods)', player) and can_use_bombs(state, player))
     if world.options.accessibility != 'full':
         allow_self_locking_items(multiworld.get_location('Skull Woods - Big Chest', player), 'Big Key (Skull Woods)')
     set_rule(multiworld.get_entrance('Skull Woods Torch Room', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 4) and state.has('Fire Rod', player) and has_sword(state, player))  # sword required for curtain
-    if world.options.pot_shuffle and _get_shuffled_pot_item_position(world, SKULL_WEST_LOBBY_ROOM_ID, POT_KEY) in SKULL_WEST_LOBBY_TOP_LEFT_POTS:
-        add_rule(multiworld.get_location('Skull Woods - West Lobby Pot Key', player),
-                 lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
-    add_rule(multiworld.get_location('Skull Woods - Prize', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
-    add_rule(multiworld.get_location('Skull Woods - Boss', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
 
-    set_rule(multiworld.get_location('Ice Palace - Jelly Key Drop', player), lambda state: can_melt_things(state, player))
+    def has_skull_woods_boss_keys(state: CollectionState) -> bool:
+        return state._lttp_has_key('Small Key (Skull Woods)', player, 5) or has_skull_woods_spike_key_self_lock(state)
+
+    add_rule(multiworld.get_location('Skull Woods - Prize', player), has_skull_woods_boss_keys)
+    add_rule(multiworld.get_location('Skull Woods - Boss', player), has_skull_woods_boss_keys)
+
+    set_rule(multiworld.get_location('Ice Palace - Jelly Key Drop', player),
+             lambda state: can_kill_key_drop_enemy(state, player, ICE_PALACE_JELLY_KEY_DROP))
     set_rule(multiworld.get_location('Ice Palace - Compass Chest', player), lambda state: can_melt_things(state, player) and state._lttp_has_key('Small Key (Ice Palace)', player))
-    set_rule(multiworld.get_entrance('Ice Palace (Second Section)', player), lambda state: can_melt_things(state, player) and state._lttp_has_key('Small Key (Ice Palace)', player) and can_use_bombs(state, player))
+    set_rule(multiworld.get_entrance('Ice Palace (Second Section)', player),
+             lambda state: can_melt_things(state, player)
+             and state._lttp_has_key('Small Key (Ice Palace)', player)
+             and can_use_bombs(state, player)
+             and can_clear_enemy_regions(
+                 state,
+                 player,
+                 ICE_PALACE_COMPASS_ROOM,
+                 ICE_PALACE_CONVEYOR_HELLWAY_TOP_RIGHT,
+             ))
 
-    set_rule(multiworld.get_entrance('Ice Palace (Main)', player), lambda state: state._lttp_has_key('Small Key (Ice Palace)', player, 2))
+    set_rule(multiworld.get_entrance('Ice Palace (Main)', player),
+             lambda state: state._lttp_has_key('Small Key (Ice Palace)', player, 2)
+             and can_clear_enemy_region(state, player, ICE_PALACE_PENGATORS_ROOM))
     set_rule(multiworld.get_location('Ice Palace - Big Chest', player), lambda state: state.has('Big Key (Ice Palace)', player))
     set_rule(multiworld.get_entrance('Ice Palace (Kholdstare)', player), lambda state: can_lift_rocks(state, player) and state.has('Hammer', player) and state.has('Big Key (Ice Palace)', player) and (state._lttp_has_key('Small Key (Ice Palace)', player, 6) or (state.has('Cane of Somaria', player) and state._lttp_has_key('Small Key (Ice Palace)', player, 5))))
     # This is a complicated rule, so let's break it down.
@@ -553,7 +612,7 @@ def global_rules(multiworld: MultiWorld, player: int):
             world.can_take_damage or state.has('Hookshot', player) or state.has('Cape', player) or state.has('Cane of Byrna', player)))
     set_rule(multiworld.get_entrance('Ice Palace (East Top)', player), lambda state: can_lift_rocks(state, player) and state.has('Hammer', player))
 
-    set_rule(multiworld.get_entrance('Misery Mire Entrance Gap', player), lambda state: (state.has('Pegasus Boots', player) or state.has('Hookshot', player)) and (has_sword(state, player) or state.has('Fire Rod', player) or state.has('Ice Rod', player) or state.has('Hammer', player) or state.has('Cane of Somaria', player) or can_shoot_arrows(state, player)))  # need to defeat wizzrobes, bombs don't work ...
+    set_rule(multiworld.get_entrance('Misery Mire Entrance Gap', player), lambda state: (state.has('Pegasus Boots', player) or state.has('Hookshot', player)) and can_clear_enemy_region(state, player, MISERY_MIRE_WIZZROBES_ROOM))
     set_rule(multiworld.get_location('Misery Mire - Fishbone Pot Key', player), lambda state: state.has('Big Key (Misery Mire)', player) or state._lttp_has_key('Small Key (Misery Mire)', player, 4))
 
     set_rule(multiworld.get_location('Misery Mire - Big Chest', player), lambda state: state.has('Big Key (Misery Mire)', player))
@@ -582,14 +641,19 @@ def global_rules(multiworld: MultiWorld, player: int):
 
     set_rule(multiworld.get_entrance('Turtle Rock Entrance Gap', player), lambda state: state.has('Cane of Somaria', player))
     set_rule(multiworld.get_entrance('Turtle Rock Entrance Gap Reverse', player), lambda state: state.has('Cane of Somaria', player))
-    set_rule(multiworld.get_location('Turtle Rock - Pokey 1 Key Drop', player), lambda state: can_kill_most_things(state, player, 5))
-    set_rule(multiworld.get_location('Turtle Rock - Pokey 2 Key Drop', player), lambda state: can_kill_most_things(state, player, 5))
+    set_rule(multiworld.get_location('Turtle Rock - Pokey 1 Key Drop', player),
+             lambda state: can_kill_key_drop_enemy(state, player, TURTLE_ROCK_POKEY_1_KEY_DROP))
+    set_rule(multiworld.get_location('Turtle Rock - Pokey 2 Key Drop', player),
+             lambda state: can_kill_key_drop_enemy(state, player, TURTLE_ROCK_POKEY_2_KEY_DROP))
     set_rule(multiworld.get_location('Turtle Rock - Compass Chest', player), lambda state: state.has('Cane of Somaria', player))
     set_rule(multiworld.get_location('Turtle Rock - Roller Room - Left', player), lambda state: state.has('Cane of Somaria', player) and state.has('Fire Rod', player))
     set_rule(multiworld.get_location('Turtle Rock - Roller Room - Right', player), lambda state: state.has('Cane of Somaria', player) and state.has('Fire Rod', player))
     set_rule(multiworld.get_location('Turtle Rock - Big Chest', player), lambda state: state.has('Big Key (Turtle Rock)', player) and (state.has('Cane of Somaria', player) or state.has('Hookshot', player)))
     set_rule(multiworld.get_entrance('Turtle Rock (Big Chest) (North)', player), lambda state: state.has('Cane of Somaria', player) or state.has('Hookshot', player))
-    set_rule(multiworld.get_entrance('Turtle Rock Big Key Door', player), lambda state: state.has('Big Key (Turtle Rock)', player) and can_kill_most_things(state, player, 10) and can_bomb_or_bonk(state, player))
+    set_rule(multiworld.get_entrance('Turtle Rock Big Key Door', player),
+             lambda state: state.has('Big Key (Turtle Rock)', player)
+             and can_clear_enemy_region(state, player, TURTLE_ROCK_BIG_CHEST_ROOM_TOP_LEFT)
+             and can_bomb_or_bonk(state, player))
     set_rule(multiworld.get_location('Turtle Rock - Chain Chomps', player), lambda state: can_use_bombs(state, player) or can_shoot_arrows(state, player)
                                                                                           or has_beam_sword(state, player) or state.has_any(["Blue Boomerang", "Red Boomerang", "Hookshot", "Cane of Somaria", "Fire Rod", "Ice Rod"], player))
     set_rule(multiworld.get_entrance('Turtle Rock (Dark Room) (North)', player), lambda state: state.has('Cane of Somaria', player))
@@ -599,21 +663,31 @@ def global_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_location('Turtle Rock - Eye Bridge - Top Left', player), lambda state: state.has('Cane of Byrna', player) or state.has('Cape', player) or state.has('Mirror Shield', player))
     set_rule(multiworld.get_location('Turtle Rock - Eye Bridge - Top Right', player), lambda state: state.has('Cane of Byrna', player) or state.has('Cape', player) or state.has('Mirror Shield', player))
     set_rule(multiworld.get_entrance('Turtle Rock (Trinexx)', player), lambda state: state._lttp_has_key('Small Key (Turtle Rock)', player, 6) and state.has('Big Key (Turtle Rock)', player) and state.has('Cane of Somaria', player))
-    set_rule(multiworld.get_entrance('Turtle Rock Second Section Bomb Wall', player), lambda state: can_kill_most_things(state, player, 10))
+    set_rule(multiworld.get_entrance('Turtle Rock Second Section Bomb Wall', player),
+             lambda state: can_clear_enemy_region(state, player, TURTLE_ROCK_BIG_CHEST_ROOM_TOP_LEFT)
+             and can_use_bombs(state, player))
 
     if not world.fix_trock_doors:
-        add_rule(multiworld.get_entrance('Turtle Rock Second Section Bomb Wall', player), lambda state: can_use_bombs(state, player))
         set_rule(multiworld.get_entrance('Turtle Rock Second Section from Bomb Wall', player), lambda state: can_use_bombs(state, player))
         set_rule(multiworld.get_entrance('Turtle Rock Eye Bridge from Bomb Wall', player), lambda state: can_use_bombs(state, player))
         set_rule(multiworld.get_entrance('Turtle Rock Eye Bridge Bomb Wall', player), lambda state: can_use_bombs(state, player))
 
-    if world.options.enemy_shuffle:
-        set_rule(multiworld.get_entrance('Palace of Darkness Bonk Wall', player), lambda state: can_bomb_or_bonk(state, player) and can_kill_most_things(state, player, 3))
-    else:
-        set_rule(multiworld.get_entrance('Palace of Darkness Bonk Wall', player), lambda state: can_bomb_or_bonk(state, player) and can_shoot_arrows(state, player))
+    set_rule(multiworld.get_entrance('Palace of Darkness Bonk Wall', player),
+             lambda state: can_bomb_or_bonk(state, player)
+             and can_clear_enemy_region(state, player, POD_SOUTH_MIMICS_TOP_LEFT))
     set_rule(multiworld.get_entrance('Palace of Darkness Hammer Peg Drop', player), lambda state: state.has('Hammer', player))
     set_rule(multiworld.get_entrance('Palace of Darkness Bridge Room', player), lambda state: state._lttp_has_key('Small Key (Palace of Darkness)', player, 1))  # If we can reach any other small key door, we already have back door access to this area
-    set_rule(multiworld.get_entrance('Palace of Darkness Big Key Door', player), lambda state: state._lttp_has_key('Small Key (Palace of Darkness)', player, 6) and state.has('Big Key (Palace of Darkness)', player) and can_shoot_arrows(state, player) and state.has('Hammer', player))
+    set_rule(multiworld.get_entrance('Palace of Darkness Big Key Door', player),
+             lambda state: state._lttp_has_key('Small Key (Palace of Darkness)', player, 6)
+             and state.has('Big Key (Palace of Darkness)', player)
+             and can_shoot_arrows(state, player)
+             and state.has('Hammer', player)
+             and can_clear_enemy_regions(
+                 state,
+                 player,
+                 POD_NORTH_MIMICS_BOTTOM_LEFT,
+                 POD_TURTLE_ROOM_BOTTOM_LEFT,
+             ))
     set_rule(multiworld.get_entrance('Palace of Darkness (North)', player), lambda state: state._lttp_has_key('Small Key (Palace of Darkness)', player, 4))
     set_rule(multiworld.get_location('Palace of Darkness - Big Chest', player), lambda state: can_use_bombs(state, player) and state.has('Big Key (Palace of Darkness)', player))
     set_rule(multiworld.get_location('Palace of Darkness - The Arena - Ledge', player), lambda state: can_use_bombs(state, player))
@@ -642,14 +716,8 @@ def global_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Ganons Tower (Hookshot Room)', player), lambda state: state.has('Hammer', player) and (state.has('Hookshot', player) or state.has('Pegasus Boots', player)))
     set_rule(multiworld.get_location('Ganons Tower - Double Switch Pot Key', player), lambda state: state.has('Cane of Somaria', player) or can_use_bombs(state, player))
     set_rule(multiworld.get_entrance('Ganons Tower (Double Switch Room)', player), lambda state: state.has('Cane of Somaria', player) or can_use_bombs(state, player))
-    if world.options.pot_shuffle:
-        gt_conveyor_cross_pot_key_position = _get_shuffled_pot_item_position(world, GT_CONVEYOR_CROSS_ROOM_ID, POT_KEY)
-        if gt_conveyor_cross_pot_key_position not in GT_CONVEYOR_CROSS_TOP_RIGHT_POTS:
-            set_rule(multiworld.get_location('Ganons Tower - Conveyor Cross Pot Key', player),
-                     lambda state: state.has('Hammer', player) and (state.has('Hookshot', player) or state.has('Pegasus Boots', player)))
-        if gt_conveyor_cross_pot_key_position in GT_CONVEYOR_CROSS_BOTTOM_RIGHT_POTS:
-            add_rule(multiworld.get_location('Ganons Tower - Conveyor Cross Pot Key', player),
-                     lambda state: state._lttp_has_key('Small Key (Ganons Tower)', player, 6))
+    if world.options.pot_shuffle and _get_shuffled_pot_item_position(world, GT_CONVEYOR_CROSS_ROOM_ID, POT_KEY) not in GT_CONVEYOR_CROSS_TOP_RIGHT_POTS:
+        set_rule(multiworld.get_location('Ganons Tower - Conveyor Cross Pot Key', player), lambda state: state.has('Hammer', player) and (state.has('Hookshot', player) or state.has('Pegasus Boots', player)))
     set_rule(multiworld.get_entrance('Ganons Tower (Map Room)', player), lambda state: state._lttp_has_key('Small Key (Ganons Tower)', player, 8) or (
                 location_item_name(state, 'Ganons Tower - Map Chest', player) in [('Big Key (Ganons Tower)', player)] and state._lttp_has_key('Small Key (Ganons Tower)', player, 6)))
 
@@ -672,14 +740,18 @@ def global_rules(multiworld: MultiWorld, player: int):
                     item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(randomizer_room_chests, [player] * len(randomizer_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 6))))
 
     # Once again it is possible to need more than 7 keys...
-    set_rule(multiworld.get_entrance('Ganons Tower (Tile Room) Key Door', player), lambda state: state.has('Fire Rod', player) and (state._lttp_has_key('Small Key (Ganons Tower)', player, 7) or (
-                    item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 5))))
+    set_rule(multiworld.get_entrance('Ganons Tower (Tile Room) Key Door', player), lambda state: state.has('Fire Rod', player)
+             and can_clear_enemy_region(state, player, GANONS_TOWER_TILE_TORCH_PUZZLE_TOP_LEFT)
+             and (state._lttp_has_key('Small Key (Ganons Tower)', player, 7) or (
+                    item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 5)) or (
+                    small_key_or_ring_in_location_names(state, 'Small Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 6))))
     set_rule(multiworld.get_entrance('Ganons Tower (Bottom) (East)', player), lambda state: state._lttp_has_key('Small Key (Ganons Tower)', player, 7) or (
                     item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(back_chests, [player] * len(back_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 5)))
     # Actual requirements
     for location in compass_room_chests:
         set_rule(multiworld.get_location(location, player), lambda state: (can_use_bombs(state, player) or state.has("Cane of Somaria", player)) and state.has('Fire Rod', player) and (state._lttp_has_key('Small Key (Ganons Tower)', player, 7) or (
-                    item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 5))))
+                    item_name_in_location_names(state, 'Big Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 5)) or (
+                    small_key_or_ring_in_location_names(state, 'Small Key (Ganons Tower)', player, zip(compass_room_chests, [player] * len(compass_room_chests))) and state._lttp_has_key('Small Key (Ganons Tower)', player, 6))))
 
     set_rule(multiworld.get_location('Ganons Tower - Big Chest', player), lambda state: state.has('Big Key (Ganons Tower)', player))
 
@@ -689,15 +761,20 @@ def global_rules(multiworld: MultiWorld, player: int):
              lambda state: can_use_bombs(state, player) and state.multiworld.get_location('Ganons Tower - Big Key Chest', player).parent_region.dungeon.bosses['bottom'].can_defeat(state))
     set_rule(multiworld.get_location('Ganons Tower - Big Key Room - Right', player),
              lambda state: can_use_bombs(state, player) and state.multiworld.get_location('Ganons Tower - Big Key Room - Right', player).parent_region.dungeon.bosses['bottom'].can_defeat(state))
-    if world.options.enemy_shuffle:
-        set_rule(multiworld.get_entrance('Ganons Tower Big Key Door', player),
-                 lambda state: state.has('Big Key (Ganons Tower)', player))
-    else:
-        set_rule(multiworld.get_entrance('Ganons Tower Big Key Door', player),
-                 lambda state: state.has('Big Key (Ganons Tower)', player) and can_shoot_arrows(state, player))
+    set_rule(multiworld.get_entrance('Ganons Tower Big Key Door', player),
+             lambda state: state.has('Big Key (Ganons Tower)', player)
+             and can_clear_enemy_region(state, player, GANONS_TOWER_MIMICS_BOTTOM_HALF))
     set_rule(multiworld.get_entrance('Ganons Tower Torch Rooms', player),
-             lambda state: can_kill_most_things(state, player, 8) and has_fire_source(state, player) and state.multiworld.get_entrance('Ganons Tower Torch Rooms', player).parent_region.dungeon.bosses['middle'].can_defeat(state))
-    set_rule(multiworld.get_location('Ganons Tower - Mini Helmasaur Key Drop', player), lambda state: can_kill_most_things(state, player, 1))
+             lambda state: can_clear_enemy_regions(
+                 state,
+                 player,
+                 GANONS_TOWER_WIZZROBES_TOP_HALF,
+                 GANONS_TOWER_GAUNTLET_123_ROOM,
+                 GANONS_TOWER_GAUNTLET_45_ROOM,
+             )
+             and has_fire_source(state, player)
+             and state.multiworld.get_entrance('Ganons Tower Torch Rooms', player).parent_region.dungeon.bosses['middle'].can_defeat(state))
+    set_rule(multiworld.get_location('Ganons Tower - Mini Helmasaur Key Drop', player), lambda state: can_kill_key_drop_enemy(state, player, GANONS_TOWER_MINI_HELMASAUR_KEY_DROP))
     set_rule(multiworld.get_location('Ganons Tower - Pre-Moldorm Chest', player),
              lambda state: state._lttp_has_key('Small Key (Ganons Tower)', player, 7) and can_use_bombs(state, player))
     set_rule(multiworld.get_entrance('Ganons Tower Moldorm Door', player),
@@ -759,7 +836,7 @@ def default_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Desert Palace Entrance (North) Rocks', player), lambda state: can_lift_rocks(state, player))
     set_rule(multiworld.get_entrance('Desert Ledge Return Rocks', player), lambda state: can_lift_rocks(state, player))  # should we decide to place something that is not a dungeon end up there at some point
     set_rule(multiworld.get_entrance('Checkerboard Cave', player), lambda state: can_lift_rocks(state, player))
-    set_rule(multiworld.get_entrance('Agahnims Tower', player), lambda state: state.has('Cape', player) or has_beam_sword(state, player) or state.has('Beat Agahnim 1', player))  # barrier gets removed after killing agahnim, relevant for entrance shuffle
+    set_rule(multiworld.get_entrance('Agahnims Tower', player), lambda state: can_pass_evil_barrier(state, player) or state.has('Beat Agahnim 1', player))  # barrier gets removed after killing agahnim, relevant for entrance shuffle
     set_rule(multiworld.get_entrance('Top of Pyramid', player), lambda state: state.has('Beat Agahnim 1', player))
     set_rule(multiworld.get_entrance('Old Man Cave Exit (West)', player), lambda state: False)  # drop cannot be climbed up
     set_rule(multiworld.get_entrance('Broken Bridge (West)', player), lambda state: state.has('Hookshot', player))
@@ -813,7 +890,7 @@ def default_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Bumper Cave Exit (Bottom)', player), lambda state: state.has('Cape', player) or state.has('Hookshot', player))
 
     set_rule(multiworld.get_entrance('Skull Woods Final Section', player), lambda state: state.has('Fire Rod', player) and state.has('Moon Pearl', player)) # bunny cannot use fire rod
-    set_rule(multiworld.get_entrance('Misery Mire', player), lambda state: state.has('Moon Pearl', player) and has_sword(state, player) and has_misery_mire_medallion(state, player))  # sword required to cast magic (!)
+    set_rule(multiworld.get_entrance('Misery Mire', player), lambda state: state.has('Moon Pearl', player) and can_use_medallions(state, player) and has_misery_mire_medallion(state, player))
     set_rule(multiworld.get_entrance('Desert Ledge (Northeast) Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
 
     set_rule(multiworld.get_entrance('Desert Ledge Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
@@ -829,7 +906,7 @@ def default_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Isolated Ledge Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
     set_rule(multiworld.get_entrance('Superbunny Cave Exit (Bottom)', player), lambda state: False)  # Cannot get to bottom exit from top. Just exists for shuffling
     set_rule(multiworld.get_entrance('Floating Island Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
-    set_rule(multiworld.get_entrance('Turtle Rock', player), lambda state: state.has('Moon Pearl', player) and has_sword(state, player) and has_turtle_rock_medallion(state, player) and state.can_reach('Turtle Rock (Top)', 'Region', player))  # sword required to cast magic (!)
+    set_rule(multiworld.get_entrance('Turtle Rock', player), lambda state: state.has('Moon Pearl', player) and can_use_medallions(state, player) and has_turtle_rock_medallion(state, player) and state.can_reach('Turtle Rock (Top)', 'Region', player))
 
     set_rule(multiworld.get_entrance('Pyramid Hole', player), lambda state: state.has('Beat Agahnim 2', player) or multiworld.worlds[player].options.open_pyramid.to_bool(multiworld, player))
 
@@ -943,7 +1020,7 @@ def inverted_rules(multiworld: MultiWorld, player: int):
 
 
     set_rule(multiworld.get_entrance('Skull Woods Final Section', player), lambda state: state.has('Fire Rod', player))
-    set_rule(multiworld.get_entrance('Misery Mire', player), lambda state: has_sword(state, player) and has_misery_mire_medallion(state, player))  # sword required to cast magic (!)
+    set_rule(multiworld.get_entrance('Misery Mire', player), lambda state: can_use_medallions(state, player) and has_misery_mire_medallion(state, player))
 
     set_rule(multiworld.get_entrance('Hookshot Cave', player), lambda state: can_lift_rocks(state, player))
 
@@ -955,7 +1032,7 @@ def inverted_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Dark Death Mountain Ledge Mirror Spot (West)', player), lambda state: state.has('Magic Mirror', player))
     set_rule(multiworld.get_entrance('Laser Bridge Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
     set_rule(multiworld.get_entrance('Floating Island Mirror Spot', player), lambda state: state.has('Magic Mirror', player))
-    set_rule(multiworld.get_entrance('Turtle Rock', player), lambda state: has_sword(state, player) and has_turtle_rock_medallion(state, player) and state.can_reach('Turtle Rock (Top)', 'Region', player)) # sword required to cast magic (!)
+    set_rule(multiworld.get_entrance('Turtle Rock', player), lambda state: can_use_medallions(state, player) and has_turtle_rock_medallion(state, player) and state.can_reach('Turtle Rock (Top)', 'Region', player))
 
     # new inverted spots
     set_rule(multiworld.get_entrance('Post Aga Teleporter', player), lambda state: state.has('Beat Agahnim 1', player))
@@ -1146,33 +1223,46 @@ def open_rules(multiworld: MultiWorld, player: int):
             return state._lttp_has_key("Small Key (Hyrule Castle)", player, 3)
 
     set_rule(multiworld.get_location('Hyrule Castle - Boomerang Guard Key Drop', player),
-             lambda state: basement_key_rule(state) and can_kill_most_things(state, player, 2))
-    set_rule(multiworld.get_location('Hyrule Castle - Boomerang Chest', player), lambda state: basement_key_rule(state) and can_kill_most_things(state, player, 1))
+             lambda state: basement_key_rule(state)
+             and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM)
+             and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BOOMERANG_GUARD_KEY_DROP))
+    set_rule(multiworld.get_location('Hyrule Castle - Boomerang Chest', player),
+             lambda state: basement_key_rule(state)
+             and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM))
 
     set_rule(multiworld.get_location('Sewers - Key Rat Key Drop', player),
-             lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 3) and can_kill_most_things(state, player, 1))
+             lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 3)
+             and can_kill_key_drop_enemy(state, player, SEWERS_KEY_RAT_KEY_DROP))
 
     set_rule(multiworld.get_location('Hyrule Castle - Big Key Drop', player),
-             lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 4) and can_kill_most_things(state, player, 1))
+             lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 4)
+             and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BIG_KEY_DROP))
     set_rule(multiworld.get_location('Hyrule Castle - Zelda\'s Chest', player),
              lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 4)
-                           and state.has('Big Key (Hyrule Castle)', player)
-                           and (multiworld.worlds[player].options.enemy_health in ("easy", "default")
-                                or can_kill_most_things(state, player, 1)))
+                           and state.has('Big Key (Hyrule Castle)', player))
 
 
 def swordless_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Agahnim 1', player), lambda state: (state.has('Hammer', player) or state.has('Fire Rod', player) or can_shoot_arrows(state, player) or state.has('Cane of Somaria', player)) and state._lttp_has_key('Small Key (Agahnims Tower)', player, 2))
     set_rule(multiworld.get_entrance('Skull Woods Torch Room', player), lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 3) and state.has('Fire Rod', player))  # no curtain
 
-    set_rule(multiworld.get_location('Ice Palace - Jelly Key Drop', player), lambda state: state.has('Fire Rod', player) or state.has('Bombos', player))
+    set_rule(multiworld.get_location('Ice Palace - Jelly Key Drop', player),
+             lambda state: can_kill_key_drop_enemy(state, player, ICE_PALACE_JELLY_KEY_DROP))
     set_rule(multiworld.get_location('Ice Palace - Compass Chest', player), lambda state: (state.has('Fire Rod', player) or state.has('Bombos', player)) and state._lttp_has_key('Small Key (Ice Palace)', player))
-    set_rule(multiworld.get_entrance('Ice Palace (Second Section)', player), lambda state: (state.has('Fire Rod', player) or state.has('Bombos', player)) and state._lttp_has_key('Small Key (Ice Palace)', player))
+    set_rule(multiworld.get_entrance('Ice Palace (Second Section)', player),
+             lambda state: (state.has('Fire Rod', player) or state.has('Bombos', player))
+             and state._lttp_has_key('Small Key (Ice Palace)', player)
+             and can_clear_enemy_regions(
+                 state,
+                 player,
+                 ICE_PALACE_COMPASS_ROOM,
+                 ICE_PALACE_CONVEYOR_HELLWAY_TOP_RIGHT,
+             ))
 
     set_rule(multiworld.get_entrance('Ganon Drop', player), lambda state: state.has('Hammer', player))  # need to damage ganon to get tiles to drop
 
     if multiworld.worlds[player].options.mode != 'inverted':
-        set_rule(multiworld.get_entrance('Agahnims Tower', player), lambda state: state.has('Cape', player) or state.has('Hammer', player) or state.has('Beat Agahnim 1', player))  # barrier gets removed after killing agahnim, relevant for entrance shuffle
+        set_rule(multiworld.get_entrance('Agahnims Tower', player), lambda state: can_pass_evil_barrier(state, player) or state.has('Beat Agahnim 1', player))  # barrier gets removed after killing agahnim, relevant for entrance shuffle
         set_rule(multiworld.get_entrance('Turtle Rock', player), lambda state: state.has('Moon Pearl', player) and has_turtle_rock_medallion(state, player) and state.can_reach('Turtle Rock (Top)', 'Region', player))   # sword not required to use medallion for opening in swordless (!)
         set_rule(multiworld.get_entrance('Misery Mire', player), lambda state: state.has('Moon Pearl', player) and has_misery_mire_medallion(state, player))  # sword not required to use medallion for opening in swordless (!)
     else:
@@ -1197,25 +1287,46 @@ def standard_rules(multiworld: MultiWorld, player: int):
     set_rule(multiworld.get_entrance('Sanctuary S&Q', player), lambda state: state.can_reach('Sanctuary', 'Region', player))
 
     if multiworld.worlds[player].options.small_key_shuffle != small_key_shuffle.option_universal:
+        hyrule_castle_key = 'Small Key (Hyrule Castle)'
         set_rule(multiworld.get_location('Hyrule Castle - Boomerang Guard Key Drop', player),
-                 lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 1)
-                               and can_kill_standard_start(state, player, 2))
+                 lambda state: state._lttp_has_key(hyrule_castle_key, player, 1)
+                               and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM)
+                               and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BOOMERANG_GUARD_KEY_DROP))
+        set_always_allow(multiworld.get_location('Hyrule Castle - Boomerang Guard Key Drop', player),
+                         lambda state, item: is_small_key_or_ring_item(item, hyrule_castle_key, player)
+                         and state._lttp_has_key(hyrule_castle_key, player, 1)
+                         and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM)
+                         and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BOOMERANG_GUARD_KEY_DROP))
         set_rule(multiworld.get_location('Hyrule Castle - Boomerang Chest', player),
-                 lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 1)
-                               and can_kill_standard_start(state, player, 1))
+                 lambda state: state._lttp_has_key(hyrule_castle_key, player, 1)
+                               and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM))
+        set_always_allow(multiworld.get_location('Hyrule Castle - Boomerang Chest', player),
+                         lambda state, item: is_small_key_or_ring_item(item, hyrule_castle_key, player)
+                         and state._lttp_has_key(hyrule_castle_key, player, 1)
+                         and can_clear_enemy_region(state, player, HYRULE_CASTLE_PRE_BOOMERANG_CHEST_ROOM))
         set_rule(multiworld.get_location('Hyrule Castle - Map Guard Key Drop', player),
-                 lambda state: can_kill_standard_start(state, player, 1))
+                 lambda state: can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_MAP_GUARD_KEY_DROP))
         set_rule(multiworld.get_location('Hyrule Castle - Big Key Drop', player),
-                 lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 2))
+                 lambda state: state._lttp_has_key(hyrule_castle_key, player, 2)
+                               and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BIG_KEY_DROP))
+        set_always_allow(multiworld.get_location('Hyrule Castle - Big Key Drop', player),
+                         lambda state, item: is_small_key_or_ring_item(item, hyrule_castle_key, player)
+                         and state._lttp_has_key(hyrule_castle_key, player, 2)
+                         and can_kill_key_drop_enemy(state, player, HYRULE_CASTLE_BIG_KEY_DROP))
         set_rule(multiworld.get_location('Hyrule Castle - Zelda\'s Chest', player),
-                 lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 2)
+                 lambda state: state._lttp_has_key(hyrule_castle_key, player, 2)
                                and state.has('Big Key (Hyrule Castle)', player)
                                and (multiworld.worlds[player].options.enemy_health in ("easy", "default")
                                     or can_kill_standard_start(state, player, 1)))
 
         set_rule(multiworld.get_location('Sewers - Key Rat Key Drop', player),
-                 lambda state: state._lttp_has_key('Small Key (Hyrule Castle)', player, 3)
-                               and can_kill_standard_start(state, player, 1))
+                 lambda state: state._lttp_has_key(hyrule_castle_key, player, 3)
+                               and can_kill_key_drop_enemy(state, player, SEWERS_KEY_RAT_KEY_DROP))
+        set_always_allow(multiworld.get_location('Sewers - Key Rat Key Drop', player),
+                         lambda state, item: is_small_key_or_ring_item(
+                             item, hyrule_castle_key, player)
+                         and state._lttp_has_key(hyrule_castle_key, player, 3)
+                         and can_kill_key_drop_enemy(state, player, SEWERS_KEY_RAT_KEY_DROP))
     else:
         set_rule(multiworld.get_location('Hyrule Castle - Zelda\'s Chest', player),
                  lambda state: state.has('Big Key (Hyrule Castle)', player))
@@ -1238,7 +1349,7 @@ def set_trock_key_rules(multiworld: MultiWorld, player: int):
     for entrance in ['Turtle Rock Dark Room Staircase', 'Turtle Rock (Chain Chomp Room) (North)', 'Turtle Rock (Chain Chomp Room) (South)', 'Turtle Rock Entrance to Pokey Room', 'Turtle Rock (Pokey Room) (South)', 'Turtle Rock (Pokey Room) (North)', 'Turtle Rock Big Key Door']:
         set_rule(multiworld.get_entrance(entrance, player), lambda state: False)
 
-    all_state = multiworld.get_all_state(allow_partial_entrances=True)
+    all_state = multiworld.get_all_state(use_cache=False, allow_partial_entrances=True)
     all_state.reachable_regions[player] = set()  # wipe reachable regions so that the locked doors actually work
     all_state.stale[player] = True
 
@@ -1264,11 +1375,27 @@ def set_trock_key_rules(multiworld: MultiWorld, player: int):
 
     # Big key door requires the big key, obviously. We removed this rule in the previous section to flag front_locked_locations correctly,
     # otherwise crystaroller room might not be properly marked as reachable through the back.
-    set_rule(multiworld.get_entrance('Turtle Rock Big Key Door', player), lambda state: state.has('Big Key (Turtle Rock)', player) and can_kill_most_things(state, player, 10) and can_bomb_or_bonk(state, player))
+    set_rule(multiworld.get_entrance('Turtle Rock Big Key Door', player),
+             lambda state: state.has('Big Key (Turtle Rock)', player)
+             and can_clear_enemy_region(state, player, TURTLE_ROCK_BIG_CHEST_ROOM_TOP_LEFT)
+             and can_bomb_or_bonk(state, player))
 
 
     # No matter what, the key requirement for going from the middle to the bottom should be five keys.
     set_rule(multiworld.get_entrance('Turtle Rock Dark Room Staircase', player), lambda state: state._lttp_has_key('Small Key (Turtle Rock)', player, 5))
+
+    def has_turtle_rock_key_or_pokey_self_lock(state: CollectionState, count: int, key_locations) -> bool:
+        if state._lttp_has_key('Small Key (Turtle Rock)', player, count):
+            return True
+        if multiworld.worlds[player].options.key_drop_shuffle:
+            return False
+        if not state._lttp_has_key('Small Key (Turtle Rock)', player, count - 1):
+            return False
+        return any(
+            location_has_small_key_or_ring(state, location_name, 'Small Key (Turtle Rock)', player)
+            and can_kill_key_drop_enemy(state, player, location_name)
+            for location_name in key_locations
+        )
 
     # Now we need to set rules based on which entrances we have access to. The most important point is whether we have back access. If we have back access, we
     # might open all the locked doors in any order, so we need maximally restrictive rules.

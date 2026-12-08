@@ -2,21 +2,38 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
-import hashlib
 import random
 from typing import TYPE_CHECKING, Optional
 
 from Utils import pc_to_snes, snes_to_pc
 from .enemizer_data.base_patch_data import ENEMIZER_BASE_PATCHES
+from .enemizer_data.enemy_combat_data import (
+    DAMAGE_SOURCE_TABLE_ADDRESS,
+    ENEMY_HEALTH_RANDOMIZER_INCLUDED_SPRITE_IDS,
+    ENEMY_HEALTH_RANGE_BY_KEY,
+    ENEMY_HP_TABLE_ADDRESS,
+    EnemyCombatModel,
+    EXCLUDED_ENEMY_TABLE_SPRITE_IDS,
+    SPRITE_DAMAGE_SUBCLASS_TABLE_SNES_ADDRESS,
+    VANILLA_COMBAT_MODEL,
+    VANILLA_RANDOMIZE_DAMAGE_CLASSES,
+    build_damage_source_table_bytes,
+    build_packed_sprite_damage_subclass_table,
+    build_randomized_damage_class_combat_model,
+    with_killable_thief_combat_model,
+)
 from .enemizer_data.symbols import ENEMIZER_SYMBOLS
 
 if TYPE_CHECKING:
     from . import ALTTPWorld
     from .Rom import ProcedureRom, TokenRom
 
+# These patch helpers are intentionally shared by generation and patch application:
+# generation records writes through TokenRom, while boss shuffle is finalized as a
+# procedure step using ProcedureRom after the player supplies their base ROM.
 
-# These helpers run both while generation records writes in TokenRom and while
-# patch application finalizes boss shuffle against the supplied ROM in ProcedureRom.
+DUNGEON_HEADER_POINTER_TABLE_BASE = 0x271E2
+ROOM_HEADER_BANK_LOCATION = 0xB5E7
 
 
 @dataclass(frozen=True)
@@ -196,18 +213,7 @@ TRINEXX_SHELL_OBJECT_ID = 0xFF2
 KHOLDSTARE_SHELL_OBJECT_ID = 0xF95
 TRINEXX_VANILLA_ROOM_ID = 164
 KHOLDSTARE_VANILLA_ROOM_ID = 222
-ENEMY_HP_TABLE_ADDRESS = 0x6B173
 ENEMY_DAMAGE_TABLE_ADDRESS = 0x6B266
-VANILLA_ENEMY_HEALTH = bytes.fromhex(
-    "0c06ff0303030303020c04ff00030c020014040400ff00020308000000000000"
-    "08030802020003ff0003030303030303030003000303030003000000000302ff"
-    "02060408060806040808080404020202ff08ff30100808ff020000ffffffffff"
-    "ffffffff0404ffffffff100300020401ff04ff00000000ff000060ff18ffffff"
-    "0304ff10080800ff2020202020080804084030ff02ffffffff10040204040808"
-    "081040400804080404080c1000000000000000000000000000000000008030ff"
-    "ffffff08000000200008052828285a10184000040000ffff0000000000000000"
-    "00000000000000000000000000000000000000"
-)
 VANILLA_ENEMY_DAMAGE_TABLE_HIGH_NIBBLES = bytes.fromhex(
     "80 80 80 00 00 00 00 00 00 10 00 00 00 00 00 00 "
     "00 00 00 00 40 00 00 00 00 80 00 00 00 40 00 00 "
@@ -231,8 +237,6 @@ DAMAGE_GROUP_TABLE_ADDRESS = 0x3742D
 RETRO_ARROW_REPLACEMENT_CHECK_ADDRESS = 0x301FC
 RETRO_RUPEE_REPLACEMENT_SPRITE_ID = 0xDA
 ARROW_REFILL_5_SPRITE_ID = 0xE1
-THIEF_SPRITE_ID = 0xC4
-THIEF_DEFAULT_HP = 4
 VANILLA_HIDDEN_ENEMY_ITEM_TABLE = (
     0x00, 0xD9, 0x3E, 0x79, 0xD9, 0xDC, 0xD8, 0xDA,
     0xE4, 0xE1, 0xDC, 0xD8, 0xDF, 0xE0, 0x0B, 0x42,
@@ -246,16 +250,6 @@ RANDOMIZED_HIDDEN_ENEMY_CHANCE_POOL = (
     0x01, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x12,
     0x0F, 0x01, 0x0F, 0x0F, 0x11, 0x0F, 0x0F, 0x03,
 )
-EXCLUDED_ENEMY_TABLE_SPRITE_IDS = frozenset({
-    0x09, 0x53, 0x54, 0x70, 0x7A, 0x7B, 0x88, 0x89, 0x8C, 0x8D, 0x92,
-    0xA2, 0xA3, 0xA4, 0xBD, 0xBE, 0xBF, 0xCB, 0xCC, 0xCD, 0xCE, 0xD6, 0xD7,
-})
-ENEMY_HEALTH_RANGE_BY_KEY = {
-    "easy": (1, 4),
-    "normal": (2, 15),
-    "hard": (2, 25),
-    "expert": (4, 50),
-}
 
 _ENEMIZER_SYMBOLS: Optional[dict[str, int]] = None
 
@@ -308,6 +302,8 @@ BOSS_GFX_TABLE = {
 TRINEXX_ICE_FLOOR_ROUTINE_ADDRESS = 0x04B37E
 TRINEXX_ICE_PROJECTILE_TILE_ADDRESS = 0xE7A5
 TILE_TRAP_FLOOR_TILE_ADDRESS = 0xF3BED
+SPRITE_DAMAGE_SUBCLASS_TABLE_ADDRESS = snes_to_pc(SPRITE_DAMAGE_SUBCLASS_TABLE_SNES_ADDRESS)
+HARDHAT_BEETLE_HP_TABLE_ADDRESS = 0x3111F
 
 
 def apply_enemizer_base_patch(rom: "TokenRom | ProcedureRom") -> None:
@@ -315,8 +311,20 @@ def apply_enemizer_base_patch(rom: "TokenRom | ProcedureRom") -> None:
         rom.write_bytes(address, patch_data)
     _apply_trinexx_room_fixes(rom)
 
+
+def apply_enemy_combat_data(
+    rom: "TokenRom | ProcedureRom",
+    combat_model: EnemyCombatModel = VANILLA_COMBAT_MODEL,
+) -> None:
+    rom.write_bytes(ENEMY_HP_TABLE_ADDRESS, combat_model.enemy_health_table)
+    rom.write_bytes(DAMAGE_SOURCE_TABLE_ADDRESS, build_damage_source_table_bytes(combat_model.damage_sources))
+    rom.write_bytes(
+        SPRITE_DAMAGE_SUBCLASS_TABLE_ADDRESS,
+        build_packed_sprite_damage_subclass_table(combat_model.sprite_damage_subclasses),
+    )
+
+
 def patch_bosses(world: "ALTTPWorld", rom: "TokenRom | ProcedureRom") -> None:
-    dungeon_header_base = _get_enemizer_symbol("room_header_table")
     moved_room_object_base = _get_enemizer_symbol("modified_room_object_table")
     gt_dungeon_name = "Ganons Tower" if world.options.mode != "inverted" else "Inverted Ganons Tower"
     gt_dungeon = world.dungeons[gt_dungeon_name]
@@ -341,8 +349,9 @@ def patch_bosses(world: "ALTTPWorld", rom: "TokenRom | ProcedureRom") -> None:
 
     for boss_name, dungeon_data in placements:
         boss_data = BOSS_PATCH_DATA[boss_name]
+        dungeon_header_address = get_dungeon_room_header_address(rom, dungeon_data.room_id)
         rom.write_bytes(dungeon_data.sprite_pointer_address, boss_data.pointer)
-        rom.write_byte(dungeon_header_base + (dungeon_data.room_id * 14) + 3, boss_data.graphics)
+        rom.write_byte(dungeon_header_address + 3, boss_data.graphics)
 
         if boss_name == "Trinexx" and dungeon_data.room_id != TRINEXX_VANILLA_ROOM_ID:
             room_table = _get_room_object_table(modified_room_tables, dungeon_data.room_id)
@@ -352,8 +361,8 @@ def patch_bosses(world: "ALTTPWorld", rom: "TokenRom | ProcedureRom") -> None:
                 dungeon_data.clear_layer2,
                 TRINEXX_SHELL_OBJECT_ID,
             )
-            rom.write_byte(dungeon_header_base + (dungeon_data.room_id * 14), 0x60)
-            rom.write_byte(dungeon_header_base + (dungeon_data.room_id * 14) + 4, 0x04)
+            rom.write_byte(dungeon_header_address, 0x60)
+            rom.write_byte(dungeon_header_address + 4, 0x04)
 
         if boss_name == "Kholdstare" and dungeon_data.room_id != KHOLDSTARE_VANILLA_ROOM_ID:
             room_table = _get_room_object_table(modified_room_tables, dungeon_data.room_id)
@@ -363,8 +372,8 @@ def patch_bosses(world: "ALTTPWorld", rom: "TokenRom | ProcedureRom") -> None:
                 dungeon_data.clear_layer2,
                 KHOLDSTARE_SHELL_OBJECT_ID,
             )
-            rom.write_byte(dungeon_header_base + (dungeon_data.room_id * 14), 0xE0)
-            rom.write_byte(dungeon_header_base + (dungeon_data.room_id * 14) + 4, 0x01)
+            rom.write_byte(dungeon_header_address, 0xE0)
+            rom.write_byte(dungeon_header_address + 4, 0x01)
 
         if boss_name != "Trinexx" and dungeon_data.room_id == TRINEXX_VANILLA_ROOM_ID:
             _get_room_object_table(modified_room_tables, dungeon_data.room_id).remove_shell(TRINEXX_SHELL_OBJECT_ID)
@@ -445,30 +454,37 @@ def _set_enemizer_flag(rom: "TokenRom | ProcedureRom", symbol_name: str, enabled
     rom.write_byte(_get_enemizer_symbol(symbol_name), 0x01 if enabled else 0x00)
 
 
-def _apply_killable_thief(rom: "TokenRom | ProcedureRom") -> None:
-    rom.write_byte(_get_enemizer_symbol("notItemSprite_Mimic") + 4, THIEF_SPRITE_ID)
-    rom.write_byte(ENEMY_HP_TABLE_ADDRESS + THIEF_SPRITE_ID, THIEF_DEFAULT_HP)
-
-
 def _randomize_enemy_health(
     rom: "TokenRom | ProcedureRom",
-    rng: random.Random,
+    random: random.Random,
     enemy_health_key: str,
+    combat_model: EnemyCombatModel = VANILLA_COMBAT_MODEL,
 ) -> None:
     min_hp, max_hp = ENEMY_HEALTH_RANGE_BY_KEY[enemy_health_key]
     for sprite_id in range(0xF3):
         hp_address = ENEMY_HP_TABLE_ADDRESS + sprite_id
-        if VANILLA_ENEMY_HEALTH[sprite_id] == 0xFF or sprite_id in EXCLUDED_ENEMY_TABLE_SPRITE_IDS:
+        if (
+            combat_model.enemy_health_table[sprite_id] == 0xFF
+            or sprite_id in EXCLUDED_ENEMY_TABLE_SPRITE_IDS
+            or sprite_id not in ENEMY_HEALTH_RANDOMIZER_INCLUDED_SPRITE_IDS
+        ):
             continue
-        rom.write_byte(hp_address, rng.randrange(min_hp, max_hp))
+        rom.write_byte(hp_address, random.randrange(min_hp, max_hp))
+    rom.write_bytes(
+        HARDHAT_BEETLE_HP_TABLE_ADDRESS,
+        (
+            random.randrange(min_hp, max_hp),
+            random.randrange(min_hp, max_hp),
+        ),
+    )
 
 
-def _randomize_enemy_damage(rom: "TokenRom | ProcedureRom", rng: random.Random, allow_zero_damage: bool) -> None:
+def _randomize_enemy_damage(rom: "TokenRom | ProcedureRom", random: random.Random, allow_zero_damage: bool) -> None:
     for sprite_id in range(0xF3):
         if sprite_id in EXCLUDED_ENEMY_TABLE_SPRITE_IDS:
             continue
         damage_address = ENEMY_DAMAGE_TABLE_ADDRESS + sprite_id
-        new_damage = rng.randrange(8)
+        new_damage = random.randrange(8)
         if not allow_zero_damage and new_damage == 2:
             continue
         rom.write_byte(damage_address, VANILLA_ENEMY_DAMAGE_TABLE_HIGH_NIBBLES[sprite_id] | new_damage)
@@ -476,7 +492,7 @@ def _randomize_enemy_damage(rom: "TokenRom | ProcedureRom", rng: random.Random, 
 
 def _shuffle_damage_groups(
     rom: "TokenRom | ProcedureRom",
-    rng: random.Random,
+    random: random.Random,
     *,
     chaos_mode: bool,
     allow_zero_damage: bool,
@@ -485,10 +501,10 @@ def _shuffle_damage_groups(
     max_damage = 64 if chaos_mode else 32
 
     for group_id in range(10):
-        green_mail_damage = rng.randrange(min_damage, max_damage)
+        green_mail_damage = random.randrange(min_damage, max_damage)
         if chaos_mode:
-            blue_mail_damage = rng.randrange(min_damage, max_damage)
-            red_mail_damage = rng.randrange(min_damage, max_damage)
+            blue_mail_damage = random.randrange(min_damage, max_damage)
+            red_mail_damage = random.randrange(min_damage, max_damage)
         else:
             blue_mail_damage = green_mail_damage * 3 // 4
             red_mail_damage = green_mail_damage * 3 // 8
@@ -524,21 +540,6 @@ def _apply_randomized_tile_trap_floor_tile(rom: "TokenRom | ProcedureRom") -> No
     rom.write_byte(TILE_TRAP_FLOOR_TILE_ADDRESS, 0x12)
 
 
-def _make_native_enemizer_rng(world: "ALTTPWorld") -> random.Random:
-    seed_material = "|".join((
-        str(world.multiworld.seed),
-        world.multiworld.seed_name,
-        str(world.player),
-        _option_key(world.options.enemy_health),
-        _option_key(world.options.enemy_damage),
-        str(int(bool(world.options.enemy_shuffle))),
-        str(int(bool(world.options.bush_shuffle))),
-        str(int(bool(world.options.killable_thieves))),
-    ))
-    seed = int.from_bytes(hashlib.sha256(seed_material.encode("utf-8")).digest()[:8], "big")
-    return random.Random(seed)
-
-
 @lru_cache(maxsize=1)
 def _load_enemizer_base_patches() -> tuple[tuple[int, bytes], ...]:
     return tuple(
@@ -556,6 +557,14 @@ def _get_enemizer_symbol(symbol_name: str) -> int:
     if _ENEMIZER_SYMBOLS is None:
         _ENEMIZER_SYMBOLS = _load_enemizer_symbols()
     return _ENEMIZER_SYMBOLS[symbol_name]
+
+
+def get_dungeon_room_header_address(rom: "TokenRom | ProcedureRom", room_id: int) -> int:
+    moved_header_bank = rom.read_byte(_get_enemizer_symbol("moved_room_header_bank_value_address"))
+    room_header_bank = moved_header_bank or rom.read_byte(ROOM_HEADER_BANK_LOCATION)
+    pointer_address = DUNGEON_HEADER_POINTER_TABLE_BASE + (room_id * 2)
+    header_pointer = rom.read_byte(pointer_address) | (rom.read_byte(pointer_address + 1) << 8)
+    return snes_to_pc(header_pointer | (room_header_bank << 16))
 
 
 def _load_enemizer_symbols() -> dict[str, int]:

@@ -8,6 +8,12 @@ from typing import TYPE_CHECKING
 from .SubClasses import ALttPLocation, LTTPRegion, LTTPRegionType
 from .Shops import TakeAny, total_shop_slots, set_up_shops, shop_table_by_location, ShopType
 from .Bosses import place_bosses
+from .DamageClasses import (
+    get_enemy_shuffle_available_damage_classes,
+    get_enemy_shuffle_available_damage_delivery_context,
+    set_enemy_combat_model,
+    with_vanilla_standard_escape_damage_rows,
+)
 from .Dungeons import get_dungeon_item_pool_player
 from .EnemyShuffle import generate_enemy_shuffle_state
 from .EntranceShuffle import connect_entrance
@@ -15,7 +21,7 @@ from .BossPrizeData import boss_prize_items
 from .Items import (item_factory, GetBeemizerItem, trap_replaceable, item_name_groups, key_ring_table,
                     small_key_name_to_key_ring)
 from .Options import small_key_shuffle, compass_shuffle, big_key_shuffle, map_shuffle, TriforcePiecesMode, LTTPBosses
-from .StateHelpers import has_triforce_pieces, has_melee_weapon
+from .StateHelpers import can_clear_standard_escape, has_triforce_pieces, has_melee_weapon
 from .Regions import key_drop_data
 
 if TYPE_CHECKING:
@@ -229,6 +235,13 @@ items_reduction_table = (
 )
 
 
+def starting_items_can_clear_standard_escape(world: "ALTTPWorld", item_names) -> bool:
+    state = world.multiworld.state.copy()
+    for item_name in item_names:
+        state.collect(item_factory(item_name, world), True)
+    return can_clear_standard_escape(state, world.player)
+
+
 def generate_itempool(world: "ALTTPWorld"):
     player: int = world.player
     multiworld = world.multiworld
@@ -296,6 +309,25 @@ def generate_itempool(world: "ALTTPWorld"):
     for item in precollected_items:
         multiworld.push_precollected(item_factory(item, world))
 
+    place_bosses(world)
+
+    enemy_combat_item_names = list(pool)
+    enemy_combat_item_names.extend(placed_items.values())
+    enemy_combat_item_names.extend(precollected_items)
+    set_enemy_combat_model(world, enemy_combat_item_names)
+    if world.options.mode == 'standard':
+        world.enemy_combat_model = with_vanilla_standard_escape_damage_rows(world.enemy_combat_model)
+    if world.options.enemy_shuffle and world.enemy_shuffle_state is None and not getattr(world, "ut_replay_data", None):
+        world.enemy_shuffle_available_damage_classes = get_enemy_shuffle_available_damage_classes(
+            world,
+            enemy_combat_item_names,
+        )
+        (
+            world.enemy_shuffle_available_damage_delivery_items,
+            world.enemy_shuffle_available_damage_delivery_abilities,
+        ) = get_enemy_shuffle_available_damage_delivery_context(world, enemy_combat_item_names)
+        world.enemy_shuffle_state = generate_enemy_shuffle_state(world)
+
     if world.options.mode == 'standard' and not has_melee_weapon(multiworld.state, player):
         if "Link's Uncle" not in placed_items:
             found_sword = False
@@ -306,10 +338,20 @@ def generate_itempool(world: "ALTTPWorld"):
                     if not found_sword:
                         found_sword = True
                         possible_weapons.append(item)
-                elif item in ['Progressive Bow', 'Bow'] and not found_bow:
+                elif item in ['Progressive Bow', 'Bow', 'Silver Bow'] and not found_bow:
                     found_bow = True
                     possible_weapons.append(item)
-                elif item in ['Hammer', 'Fire Rod', 'Cane of Somaria', 'Cane of Byrna']:
+                elif item in [
+                    'Hammer',
+                    'Blue Boomerang',
+                    'Red Boomerang',
+                    'Hookshot',
+                    'Cane of Somaria',
+                    'Cane of Byrna',
+                    'Magic Powder',
+                    'Fire Rod',
+                    'Ice Rod',
+                ]:
                     if item not in possible_weapons:
                         possible_weapons.append(item)
                 elif (item == 'Bombs (10)' and (not world.options.bombless_start) and item not in
@@ -319,9 +361,41 @@ def generate_itempool(world: "ALTTPWorld"):
                         not in possible_weapons):
                     possible_weapons.append(item)
 
-            starting_weapon = multiworld.random.choice(possible_weapons)
+            damage_class_weapons = [
+                item for item in possible_weapons
+                if starting_items_can_clear_standard_escape(world, (item,))
+            ]
+            secret_passage_item = None
+            if damage_class_weapons:
+                possible_weapons = damage_class_weapons
+            else:
+                possible_escape_pairs = [
+                    (uncle_item, secret_item)
+                    for uncle_item in possible_weapons
+                    for secret_item in possible_weapons
+                    if uncle_item != secret_item
+                    and starting_items_can_clear_standard_escape(world, (uncle_item, secret_item))
+                ]
+                if possible_escape_pairs:
+                    if "Secret Passage" in placed_items:
+                        pool.append(placed_items.pop("Secret Passage"))
+                    starting_weapon, secret_passage_item = multiworld.random.choice(possible_escape_pairs)
+                    possible_weapons = [starting_weapon]
+
+            if (
+                world.options.enemy_shuffle
+                and world.options.bombless_start
+                and "Hammer" in possible_weapons
+                and starting_items_can_clear_standard_escape(world, ("Hammer",))
+            ):
+                starting_weapon = "Hammer"
+            else:
+                starting_weapon = multiworld.random.choice(possible_weapons)
             placed_items["Link's Uncle"] = starting_weapon
             pool.remove(starting_weapon)
+            if secret_passage_item:
+                placed_items["Secret Passage"] = secret_passage_item
+                pool.remove(secret_passage_item)
         if (placed_items["Link's Uncle"] in ['Bow', 'Progressive Bow', 'Bombs (10)', 'Bomb Upgrade (+10)',
                                             'Bomb Upgrade (50)', 'Cane of Somaria', 'Cane of Byrna'] and world.options.enemy_health not in ['default', 'easy']):
             if world.options.bombless_start and "Bomb Upgrade" not in placed_items["Link's Uncle"]:
@@ -331,6 +405,11 @@ def generate_itempool(world: "ALTTPWorld"):
                     world.escape_assist.append('magic')
             else:
                 world.escape_assist.append('bombs')
+
+    if (world.options.mode == 'standard'
+            and not world.options.small_key_shuffle
+            and "Big Key (Hyrule Castle)" in pool):
+        multiworld.local_early_items[player]["Big Key (Hyrule Castle)"] = 1
 
     for (location, item) in placed_items.items():
         multiworld.get_location(location, player).place_locked_item(item_factory(item, world))
@@ -351,6 +430,8 @@ def generate_itempool(world: "ALTTPWorld"):
 
     dungeon_items = [item for item in get_dungeon_item_pool_player(world)
                      if item.name not in world.dungeon_local_item_names]
+    dungeon_item_replacements = sum(difficulties[world.options.item_pool.current_key].extras, []) * 2
+    multiworld.random.shuffle(dungeon_item_replacements)
 
     def dungeon_name_for_small_key(small_key_name: str) -> str:
         dungeon_name = small_key_name.split("(")[1].split(")")[0]
@@ -361,22 +442,31 @@ def generate_itempool(world: "ALTTPWorld"):
                 return "Inverted Ganons Tower"
         return dungeon_name
 
+    def fixed_key_drop_starts_with_item(item) -> bool:
+        return (
+            (world.options.small_key_shuffle == small_key_shuffle.option_start_with and item.type == 'SmallKey')
+            or (world.options.big_key_shuffle == big_key_shuffle.option_start_with and item.type == 'BigKey')
+        )
+
     for key_loc in key_drop_data:
         key_data = key_drop_data[key_loc]
         drop_item = item_factory(key_data[3], world)
         if not world.options.key_drop_shuffle:
             if drop_item in dungeon_items:
                 dungeon_items.remove(drop_item)
-            else:
-                dungeon = dungeon_name_for_small_key(drop_item.name)
-                if drop_item in world.dungeons[dungeon].small_keys:
-                    world.dungeons[dungeon].small_keys.remove(drop_item)
-                elif world.dungeons[dungeon].big_key is not None and world.dungeons[dungeon].big_key == drop_item:
-                    world.dungeons[dungeon].big_key = None
+            dungeon = dungeon_name_for_small_key(drop_item.name)
+            if drop_item in world.dungeons[dungeon].small_keys:
+                world.dungeons[dungeon].small_keys.remove(drop_item)
+            elif world.dungeons[dungeon].big_key is not None and world.dungeons[dungeon].big_key == drop_item:
+                world.dungeons[dungeon].big_key = None
 
             loc = multiworld.get_location(key_loc, player)
-            loc.place_locked_item(drop_item)
-            loc.address = None
+            if fixed_key_drop_starts_with_item(drop_item):
+                multiworld.push_precollected(drop_item)
+                loc.place_locked_item(item_factory(dungeon_item_replacements.pop(), world))
+            else:
+                loc.place_locked_item(drop_item)
+                loc.address = None
         elif "Small" in key_data[3] and world.options.small_key_shuffle == small_key_shuffle.option_universal:
             # key drop shuffle and universal keys are on. Add universal keys in place of key drop keys.
             multiworld.itempool.append(item_factory(GetBeemizerItem(multiworld, player, 'Small Key (Universal)'), world))
@@ -401,9 +491,6 @@ def generate_itempool(world: "ALTTPWorld"):
             dungeon.small_keys.append(key_ring_item)
             if key_ring_item.name not in world.dungeon_local_item_names:
                 dungeon_items.append(key_ring_item)
-
-    dungeon_item_replacements = sum(difficulties[world.options.item_pool.current_key].extras, []) * 2
-    multiworld.random.shuffle(dungeon_item_replacements)
 
     if world.options.small_key_shuffle != small_key_shuffle.option_universal:
         collapsed_small_keys = sum(
@@ -551,9 +638,27 @@ def generate_itempool(world: "ALTTPWorld"):
     world.required_medallions = (world.options.misery_mire_medallion.current_key.title(),
                                  world.options.turtle_rock_medallion.current_key.title())
 
-    place_bosses(world)
     if world.options.enemy_shuffle:
-        world.enemy_shuffle_state = generate_enemy_shuffle_state(world)
+        enemy_shuffle_item_names = [item.name for item in items]
+        enemy_shuffle_item_names.extend(placed_items.values())
+        enemy_shuffle_item_names.extend(precollected_items)
+        world.enemy_shuffle_available_damage_classes = get_enemy_shuffle_available_damage_classes(
+            world,
+            enemy_shuffle_item_names,
+        )
+        (
+            world.enemy_shuffle_available_damage_delivery_items,
+            world.enemy_shuffle_available_damage_delivery_abilities,
+        ) = get_enemy_shuffle_available_damage_delivery_context(world, enemy_shuffle_item_names)
+        has_ut_enemy_shuffle = False
+        if getattr(world, "ut_replay_data", None):
+            from . import _apply_ut_enemy_shuffle_state, _get_ut_replay_value
+
+            has_ut_enemy_shuffle = _get_ut_replay_value(world.ut_replay_data, "ut_enemy_shuffle", "enemy_shuffle") is not None
+        if world.enemy_shuffle_state is None or has_ut_enemy_shuffle:
+            world.enemy_shuffle_state = generate_enemy_shuffle_state(world)
+        if has_ut_enemy_shuffle:
+            _apply_ut_enemy_shuffle_state(world)
 
     multiworld.itempool += items
 

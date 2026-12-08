@@ -6,7 +6,7 @@ import threading
 import typing
 
 import settings
-from BaseClasses import Item, CollectionState, Tutorial, MultiWorld
+from BaseClasses import Item, CollectionState, Tutorial, MultiWorld, ItemClassification
 from worlds.AutoWorld import World, WebWorld, LogicMixin
 from .Client import ALTTPSNIClient
 from .BossPrizeData import boss_prize_items
@@ -25,12 +25,60 @@ from .Rom import TokenRom, patch_rom, apply_rom_settings, \
     get_hash_string, LttPDeltaPatch
 from .Rules import set_rules
 from .Shops import create_shops, Shop, push_shop_inventories, ShopType, price_rate_display, price_type_display_name
-from .StateHelpers import can_buy_unlimited
+from .StateHelpers import (
+    bump_enemy_combat_state_version,
+    can_buy_unlimited,
+    copy_enemy_combat_state_version,
+    init_enemy_combat_state_version,
+)
 from .SubClasses import ALttPItem, LTTPRegionType
 
 lttp_logger = logging.getLogger("A Link to the Past")
 
 extras_list = sum(difficulties['normal'].extras[0:5], [])
+
+complex_entrance_shuffle_modes = {"full", "crossed", "insanity"}
+complex_entrance_fill_priority_items = {
+    "Blue Boomerang",
+    "Arrow Upgrade (+5)",
+    "Arrow Upgrade (+10)",
+    "Arrow Upgrade (70)",
+    "Bombos",
+    "Bomb Upgrade (+5)",
+    "Bomb Upgrade (+10)",
+    "Bomb Upgrade (50)",
+    "Book of Mudora",
+    "Bow",
+    "Bug Catching Net",
+    "Cane of Byrna",
+    "Cane of Somaria",
+    "Cape",
+    "Ether",
+    "Fire Rod",
+    "Fighter Sword",
+    "Flippers",
+    "Flute",
+    "Golden Sword",
+    "Hammer",
+    "Hookshot",
+    "Ice Rod",
+    "Lamp",
+    "Magic Mirror",
+    "Magic Powder",
+    "Master Sword",
+    "Moon Pearl",
+    "Mushroom",
+    "Pegasus Boots",
+    "Power Glove",
+    "Progressive Bow",
+    "Progressive Glove",
+    "Progressive Sword",
+    "Quake",
+    "Red Boomerang",
+    "Silver Bow",
+    "Tempered Sword",
+    "Titans Mitts",
+}
 
 
 class ALTTPSettings(settings.Group):
@@ -302,6 +350,7 @@ class ALTTPWorld(World):
         self.required_medallions = ["Ether", "Quake"]
         self.escape_assist = []
         self.shops = []
+        self.enemy_combat_model = None
         self.enemy_shuffle_state = None
         self.pot_shuffle_state = None
         self.logical_heart_containers = 10
@@ -540,31 +589,21 @@ class ALTTPWorld(World):
         elif item.advancement:
             return item_name
 
-    def get_dungeon_small_key_item_name(self, small_key_name: str) -> typing.Optional[str]:
-        key_ring_name = small_key_name_to_key_ring.get(small_key_name)
-        if key_ring_name and small_key_name_to_key_ring_option[small_key_name] in self.key_rings:
-            if self.key_ring_data[key_ring_name] > 1:
-                return key_ring_name
-            return small_key_name if self.key_ring_data[key_ring_name] else None
-        return small_key_name
-
     def collect(self, state: CollectionState, item: Item) -> bool:
-        small_key_name = key_ring_name_to_small_key.get(item.name)
-        if small_key_name:
-            count = self.key_ring_data[item.name]
-            if count:
-                state.add_item(small_key_name, self.player, count)
+        item_name = self.collect_item(state, item)
+        if item_name:
+            state.add_item(item_name, self.player)
+            bump_enemy_combat_state_version(state, self.player, item_name)
             return True
-        return super().collect(state, item)
+        return False
 
     def remove(self, state: CollectionState, item: Item) -> bool:
-        small_key_name = key_ring_name_to_small_key.get(item.name)
-        if small_key_name:
-            count = self.key_ring_data[item.name]
-            if count:
-                state.remove_item(small_key_name, self.player, count)
+        item_name = self.collect_item(state, item, True)
+        if item_name:
+            state.remove_item(item_name, self.player)
+            bump_enemy_combat_state_version(state, self.player, item_name)
             return True
-        return super().remove(state, item)
+        return False
 
     def pre_fill(self):
         from Fill import fill_restrictive, FillError
@@ -741,6 +780,50 @@ class ALTTPWorld(World):
 
     @classmethod
     def stage_fill_hook(cls, multiworld, progitempool, usefulitempool, filleritempool, fill_locations):
+        required_triforce_pieces = {}
+        for player in multiworld.get_game_players("A Link to the Past"):
+            world = multiworld.worlds[player]
+            if "triforce_hunt" in world.options.goal.current_key:
+                precollected_pieces = sum(
+                    1 for item in multiworld.precollected_items[player] if item.name == "Triforce Piece"
+                )
+                required_triforce_pieces[player] = max(0, world.treasure_hunt_required - precollected_pieces)
+
+        goal_items = []
+        promoted_items = []
+        remaining_items = []
+        for item in progitempool:
+            world = multiworld.worlds[item.player]
+            if item.name == "Triforce Piece" and item.player in required_triforce_pieces:
+                if required_triforce_pieces[item.player] > 0:
+                    required_triforce_pieces[item.player] -= 1
+                    goal_items.append(item)
+                else:
+                    item.classification = ItemClassification.filler
+                    filleritempool.append(item)
+                continue
+
+            if (
+                world.game == "A Link to the Past"
+                and (
+                    (item.name == "Hammer" and world.options.enemy_shuffle)
+                    or (item.name == "Small Key (Hyrule Castle)" and world.options.mode == "standard")
+                    or (
+                        world.options.entrance_shuffle.current_key in complex_entrance_shuffle_modes
+                        and (
+                            item.name in complex_entrance_fill_priority_items
+                            or item.name.startswith("Big Key (")
+                        )
+                    )
+                )
+            ):
+                promoted_items.append(item)
+            else:
+                remaining_items.append(item)
+        if promoted_items or goal_items:
+            # fill_restrictive pops from the end of the item pool, so higher-priority items belong later.
+            progitempool[:] = remaining_items + promoted_items + goal_items
+
         trash_counts = {}
         for player in multiworld.get_game_players("A Link to the Past"):
             world = multiworld.worlds[player]
@@ -782,6 +865,13 @@ class ALTTPWorld(World):
             return "Yes" if variable else "No"
 
     def write_spoiler(self, spoiler_handle: typing.TextIO) -> None:
+        from .EnemyLogicTargets import (
+            ENEMY_CLEAR_TARGETS,
+            KEY_DROP_ENEMY_TARGETS,
+            get_enemy_clear_target_enemies,
+            get_key_drop_enemy,
+        )
+
         player_name = self.multiworld.get_player_name(self.player)
         spoiler_handle.write("\n\nMedallions:\n")
         spoiler_handle.write(f"\nMisery Mire ({player_name}):"
@@ -832,6 +922,34 @@ class ALTTPWorld(World):
             spoiler_handle.write(
                 f'\n\nBosses{(f" ({self.multiworld.get_player_name(self.player)})" if self.multiworld.players > 1 else "")}:\n')
             spoiler_handle.write('    ' + '\n    '.join([f'{x}: {y}' for x, y in bossmap.items()]))
+
+        spoiler_handle.write(
+            f'\n\nEnemy Clear Rooms{(f" ({player_name})" if self.multiworld.players > 1 else "")}:\n'
+        )
+        spoiler_handle.write(
+            '    ' + '\n    '.join(
+                f"{target.name}: "
+                + (
+                    ", ".join(enemy.requirement.sprite_name for enemy in get_enemy_clear_target_enemies(self, target.name))
+                    or "None"
+                )
+                for target in ENEMY_CLEAR_TARGETS
+            )
+        )
+        spoiler_handle.write(
+            f'\n\nKey Drop Enemies{(f" ({player_name})" if self.multiworld.players > 1 else "")}:\n'
+        )
+        spoiler_handle.write(
+            '    ' + '\n    '.join(
+                f"{target.location_name}: "
+                + (
+                    key_enemy.requirement.sprite_name
+                    if (key_enemy := get_key_drop_enemy(self, target.location_name)) is not None
+                    else "None"
+                )
+                for target in KEY_DROP_ENEMY_TARGETS
+            )
+        )
 
         def build_shop_info(shop: Shop) -> typing.Dict[str, str]:
             shop_data = {
@@ -892,7 +1010,9 @@ class ALTTPWorld(World):
                             "progressive", "swordless", "retro_bow", "retro_caves", "shop_item_slots",
                             "boss_shuffle", "pot_shuffle", "enemy_shuffle", "key_drop_shuffle", "bombless_start",
                             "randomize_shop_inventories", "shuffle_shop_inventories", "shuffle_capacity_upgrades",
-                            "boss_prize_shuffle", "entrance_shuffle", "dark_room_logic", "goal", "mode",
+                            "randomize_damage_classes", "preserve_melee_damage_classes",
+                            "max_attacks_in_logic", "entrance_shuffle",
+                            "dark_room_logic", "goal", "mode",
                             "triforce_pieces_mode", "triforce_pieces_percentage", "triforce_pieces_required",
                             "triforce_pieces_available", "triforce_pieces_extra",
             ]
@@ -917,6 +1037,12 @@ def get_same_seed(world, seed_def: tuple) -> str:
 
 
 class ALttPLogic(LogicMixin):
+    def init_mixin(self, parent: MultiWorld) -> None:
+        init_enemy_combat_state_version(self, parent)
+
+    def copy_mixin(self, ret: CollectionState) -> CollectionState:
+        return copy_enemy_combat_state_version(self, ret)
+
     def _lttp_has_key(self, item, player, count: int = 1):
         if self.multiworld.worlds[player].options.glitches_required == 'no_logic':
             return True

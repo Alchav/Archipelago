@@ -58,10 +58,10 @@ class TestDungeons(TestVanillaOWG):
             ["Swamp Palace - Entrance", False, [], ['Magic Mirror']],
             ["Swamp Palace - Entrance", False, [], ['Moon Pearl']],
             ["Swamp Palace - Entrance", False, [], ['Flippers']],
-            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Pegasus Boots']],
-            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Flute']],
+            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Pegasus Boots', 'Fighter Sword']],
+            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Flute', 'Fighter Sword']],
             ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Hammer', 'Progressive Glove']],
-            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Progressive Glove', 'Progressive Glove']],
+            ["Swamp Palace - Entrance", True, ['Magic Mirror', 'Moon Pearl', 'Flippers', 'Progressive Glove', 'Progressive Glove', 'Fighter Sword']],
 
             ["Skull Woods - Compass Chest", False, []],
             ["Skull Woods - Compass Chest", True, ['Magic Mirror', 'Pegasus Boots']],
@@ -127,5 +127,5 @@ class TestDungeons(TestVanillaOWG):
             ["Ganons Tower - Hope Room - Left", False, ['Moon Pearl', 'Crystal (Palace of Darkness)']],
             ["Ganons Tower - Hope Room - Left", False, ['Pegasus Boots', 'Crystal (Palace of Darkness)']],
             ["Ganons Tower - Hope Room - Left", True, ['Moon Pearl', 'Pegasus Boots']],
-            ["Ganons Tower - Hope Room - Left", True, ['Pegasus Boots', 'Hammer', 'Crystal (Palace of Darkness)', 'Crystal (Swamp Palace)', 'Crystal (Skull Woods)', "Crystal (Thieves' Town)", 'Crystal (Ice Palace)', 'Crystal (Misery Mire)', 'Crystal (Turtle Rock)']],
+            ["Ganons Tower - Hope Room - Left", True, ['Pegasus Boots', 'Hammer', 'Crystal 1', 'Crystal 2', 'Crystal 3', 'Crystal 4', 'Crystal 5', 'Crystal 6', 'Crystal 7']],
         ])

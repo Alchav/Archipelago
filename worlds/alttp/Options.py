@@ -312,6 +312,40 @@ class EnemyDamage(Choice):
     option_chaos = 3
 
 
+class RandomizeDamageClasses(Choice):
+    """Vanilla: Enemies use their vanilla damage class tables.
+    Enemy Swap: Shuffle whole enemy damage class profiles between enemies.
+    Damage Class Swap: Globally shuffle what each damage class does to every enemy.
+    Mixed: Globally shuffle damage classes, then shuffle whole enemy profiles between enemies.
+    Chaos: Generate random damage class results for each enemy.
+    Nightmare: No more than one concurrently available damage class can defeat any particular enemy."""
+    display_name = "Randomize Damage Classes"
+    default = 0
+    option_vanilla = 0
+    option_enemy_swap = 1
+    option_damage_class_swap = 2
+    option_mixed = 3
+    option_chaos = 4
+    option_nightmare = 5
+
+
+class PreserveMeleeDamageClasses(Toggle):
+    """Keep sword and hammer damage classes out of Randomize Damage Classes.
+    When enabled, damage classes used by melee weapons keep their normal behavior.
+    When disabled, higher level swords may be less capable than lower level swords.
+    Ignored on the Enemy Swap and Nightmare options."""
+    display_name = "Preserve Melee Damage Classes"
+
+
+class MaxAttacksInLogic(Range):
+    """Maximum number of attacks required to kill one enemy for that kill method to be considered logical.
+    Lower values opt out of tedious high-hit kills, such as very low-damage weapons against high-health enemies."""
+    display_name = "Max Attacks in Logic"
+    range_start = 4
+    range_end = 255
+    default = 16
+
+
 class ShufflePrizes(Choice):
     """Shuffle "general" prize packs, as in enemy, tree pull, dig etc.; "bonk" prizes; or both."""
     display_name = "Shuffle Prizes"
@@ -818,6 +852,9 @@ class ALTTPOptions(PerGameCommonOptions):
     item_functionality: ItemFunctionality
     enemy_health: EnemyHealth
     enemy_damage: EnemyDamage
+    randomize_damage_classes: RandomizeDamageClasses
+    preserve_melee_damage_classes: PreserveMeleeDamageClasses
+    max_attacks_in_logic: MaxAttacksInLogic
     progressive: Progressive
     swordless: Swordless
     dungeon_counters: DungeonCounters

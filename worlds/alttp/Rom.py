@@ -235,11 +235,11 @@ class LttPPatchExtensions(worlds.Files.APPatchExtension):
             if mode in ("good", "random"):
                 mode = "maseya"
 
-            rng = random.Random(patch["seed"])
+            palette_random = random.Random(patch["seed"])
 
             def next_color_generator():
                 while True:
-                    yield ColorF(rng.random(), rng.random(), rng.random())
+                    yield ColorF(palette_random.random(), palette_random.random(), palette_random.random())
 
             data_dir = local_path("data") if is_frozen() else None
             offsets_array = build_offsets({patch["option_name"]: True}, data_dir)
@@ -905,6 +905,7 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
     local_world = multiworld.worlds[player]
     enemized = bool(local_world.options.boss_shuffle or local_world.options.enemy_shuffle
                     or local_world.options.enemy_health != 'default' or local_world.options.enemy_damage != 'default'
+                    or local_world.options.randomize_damage_classes != 'vanilla'
                     or local_world.options.pot_shuffle or local_world.options.bush_shuffle
                     or local_world.options.killable_thieves)
 
@@ -1908,10 +1909,27 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         from .PotShuffle import apply_pot_shuffle
 
         enemizer_patches.apply_enemizer_base_patch(rom)
+        enemy_shuffle_state = getattr(local_world, "enemy_shuffle_state", None)
+        combat_model = getattr(local_world, "enemy_combat_model", None)
+        combat_model = getattr(enemy_shuffle_state, "combat_model", None) or combat_model
+        damage_class_key = enemizer_patches._option_key(local_world.options.randomize_damage_classes)
+        enemy_health_key = enemizer_patches._option_key(local_world.options.enemy_health)
+        if combat_model is None and damage_class_key != enemizer_patches.VANILLA_RANDOMIZE_DAMAGE_CLASSES:
+            combat_model = enemizer_patches.build_randomized_damage_class_combat_model(
+                local_world.random,
+                damage_class_key,
+                max_attacks_in_logic=local_world.options.max_attacks_in_logic.value,
+                enemy_health_key=enemy_health_key,
+                item_pool_key=enemizer_patches._option_key(getattr(local_world.options, "item_pool", "normal")),
+                swordless=bool(getattr(local_world.options, "swordless", False)),
+                killable_thieves=bool(local_world.options.killable_thieves),
+                enemy_shuffle=bool(local_world.options.enemy_shuffle),
+                preserve_melee_damage_classes=bool(getattr(local_world.options, "preserve_melee_damage_classes", False)),
+            )
+        enemizer_patches.apply_enemy_combat_data(rom, combat_model or enemizer_patches.VANILLA_COMBAT_MODEL)
 
         enemy_shuffle_enabled = bool(local_world.options.enemy_shuffle)
         bush_shuffle_enabled = bool(local_world.options.bush_shuffle)
-        enemy_health_key = enemizer_patches._option_key(local_world.options.enemy_health)
         enemy_damage_key = enemizer_patches._option_key(local_world.options.enemy_damage)
 
         if enemy_shuffle_enabled or bush_shuffle_enabled:
@@ -1932,29 +1950,18 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
             rom.write_byte(0x1F2E5, 0xB0)
             rom.write_byte(0x1F2EB, 0xD0)
 
-        if local_world.options.killable_thieves:
-            enemizer_patches._apply_killable_thief(rom)
-
-        if enemy_health_key != "default" or enemy_damage_key != "default":
-            rng = enemizer_patches._make_native_enemizer_rng(local_world)
-        else:
-            rng = None
-
         if enemy_health_key != "default":
-            assert rng is not None
-            enemizer_patches._randomize_enemy_health(rom, rng, enemy_health_key)
+            enemizer_patches._randomize_enemy_health(rom, local_world.random, enemy_health_key, combat_model)
 
         if enemy_damage_key != "default":
-            assert rng is not None
-            enemizer_patches._randomize_enemy_damage(rom, rng, allow_zero_damage=True)
+            enemizer_patches._randomize_enemy_damage(rom, local_world.random, allow_zero_damage=True)
             enemizer_patches._shuffle_damage_groups(
                 rom,
-                rng,
+                local_world.random,
                 chaos_mode=enemy_damage_key == "chaos",
                 allow_zero_damage=True,
             )
 
-        enemy_shuffle_state = getattr(local_world, "enemy_shuffle_state", None)
         if local_world.options.enemy_shuffle and enemy_shuffle_state is not None:
             apply_enemy_shuffle(rom, enemy_shuffle_state)
 
