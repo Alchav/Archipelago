@@ -1,15 +1,18 @@
 import collections
 import logging
 import os
+import dataclasses
 import random
 import threading
 import typing
+from dataclasses import fields
 
 import settings
 from BaseClasses import Item, CollectionState, Tutorial, MultiWorld, ItemClassification
 from worlds.AutoWorld import World, WebWorld, LogicMixin
 from .Client import ALTTPSNIClient
 from .BossPrizeData import boss_prize_items
+from .Bosses import encode_ut_bosses
 from .Dungeons import create_dungeons, Dungeon
 from .EntranceShuffle import link_entrances, link_inverted_entrances, plando_connect
 from .InvertedRegions import create_inverted_regions, mark_dark_world_regions
@@ -17,9 +20,14 @@ from .ItemPool import generate_itempool, difficulties
 from .Items import (item_init_table, item_name_groups, item_table, GetBeemizerItem, default_key_ring_data,
                     key_ring_name_to_small_key, key_ring_option_names, small_key_name_to_key_ring,
                     small_key_name_to_key_ring_option)
-from .Options import ALTTPOptions, small_key_shuffle
+from .Options import ALTTPOptions, big_key_shuffle, small_key_shuffle
 from .PotShuffle import generate_pot_shuffle
-from .PuzzleShuffle import apply_puzzle_pot_modifications, generate_puzzle_shuffle
+from .PuzzleShuffle import (
+    apply_puzzle_pot_modifications,
+    decode_puzzle_shuffle,
+    encode_puzzle_shuffle,
+    generate_puzzle_shuffle,
+)
 from .Regions import lookup_name_to_id, create_regions, mark_light_world_regions, lookup_vanilla_location_to_entrance, \
     is_main_entrance, key_drop_data
 from .Rom import TokenRom, patch_rom, apply_rom_settings, \
@@ -37,6 +45,119 @@ from .SubClasses import ALttPItem, LTTPRegionType
 lttp_logger = logging.getLogger("A Link to the Past")
 
 extras_list = sum(difficulties['normal'].extras[0:5], [])
+
+ALTTP_UT_LOGIC_OPTION_NAMES = (
+    "accessibility",
+    "goal",
+    "mode",
+    "glitches_required",
+    "dark_room_logic",
+    "open_pyramid",
+    "crystals_needed_for_gt",
+    "crystals_needed_for_ganon",
+    "dungeons_needed_for_ganon",
+    "triforce_pieces_mode",
+    "triforce_pieces_percentage",
+    "triforce_pieces_required",
+    "triforce_pieces_available",
+    "triforce_pieces_extra",
+    "entrance_shuffle",
+    "big_key_shuffle",
+    "small_key_shuffle",
+    "key_drop_shuffle",
+    "key_rings",
+    "key_rings_list",
+    "compass_shuffle",
+    "map_shuffle",
+    "restrict_dungeon_item_on_boss",
+    "item_pool",
+    "item_functionality",
+    "enemy_health",
+    "randomize_damage_classes",
+    "preserve_melee_damage_classes",
+    "progressive",
+    "max_attacks_in_logic",
+    "swordless",
+    "retro_bow",
+    "retro_caves",
+    "scams",
+    "boss_shuffle",
+    "pot_shuffle",
+    "enemy_shuffle",
+    "killable_thieves",
+    "shop_item_slots",
+    "randomize_shop_inventories",
+    "shuffle_shop_inventories",
+    "include_witch_hut",
+    "randomize_shop_prices",
+    "randomize_cost_types",
+    "shop_price_modifier",
+    "shuffle_capacity_upgrades",
+    "bombless_start",
+    "shuffle_prizes",
+    "boss_prize_shuffle",
+    "randomize_puzzles",
+    "tile_shuffle",
+    "glitch_boots",
+    "timer",
+)
+
+ALTTP_UT_LOGIC_LOCATION_ITEM_NAMES = (
+    "Ganon",
+    "Murahdahla",
+    "Agahnim 1",
+    "Agahnim 2",
+    "Dark Blacksmith Ruins",
+    "Frog",
+    "Missing Smith",
+    "Floodgate",
+    "Flute Activation Spot",
+    "Capacity Upgrade Shop",
+    "Sewers - Key Rat Key Drop",
+    "Eastern Palace - Big Key Chest",
+    "Tower of Hera - Big Key Chest",
+    "Thieves' Town - Big Chest",
+    "Swamp Palace - Big Chest",
+    "Skull Woods - Spike Corner Key Drop",
+    "Skull Woods - Big Chest",
+    "Ice Palace - Spike Room",
+    "Ice Palace - Hammer Block Key Drop",
+    "Ice Palace - Big Key Chest",
+    "Ice Palace - Map Chest",
+    "Misery Mire - Compass Chest",
+    "Misery Mire - Big Key Chest",
+    "Misery Mire - Conveyor Crystal Key Drop",
+    "Palace of Darkness - Big Key Chest",
+    "Palace of Darkness - Harmless Hellway",
+    "Ganons Tower - Map Chest",
+    "Ganons Tower - Randomizer Room - Top Left",
+    "Ganons Tower - Randomizer Room - Top Right",
+    "Ganons Tower - Randomizer Room - Bottom Left",
+    "Ganons Tower - Randomizer Room - Bottom Right",
+    "Ganons Tower - Firesnake Room",
+    "Ganons Tower - Compass Room - Top Left",
+    "Ganons Tower - Compass Room - Top Right",
+    "Ganons Tower - Compass Room - Bottom Left",
+    "Ganons Tower - Compass Room - Bottom Right",
+    "Ganons Tower - Conveyor Star Pits Pot Key",
+    "Ganons Tower - Bob's Chest",
+    "Ganons Tower - Big Chest",
+    "Ganons Tower - Big Key Room - Left",
+    "Ganons Tower - Big Key Room - Right",
+    "Ganons Tower - Big Key Chest",
+    "Turtle Rock - Big Key Chest",
+    "Turtle Rock - Compass Chest",
+    "Turtle Rock - Chain Chomps",
+    "Turtle Rock - Crystaroller Room",
+    "Turtle Rock - Pokey 1 Key Drop",
+    "Turtle Rock - Pokey 2 Key Drop",
+    "Turtle Rock - Roller Room - Left",
+    "Turtle Rock - Roller Room - Right",
+    "Turtle Rock - Eye Bridge - Top Left",
+    "Turtle Rock - Eye Bridge - Top Right",
+    "Turtle Rock - Eye Bridge - Bottom Left",
+    "Turtle Rock - Eye Bridge - Bottom Right",
+)
 
 complex_entrance_shuffle_modes = {"full", "crossed", "insanity"}
 complex_entrance_fill_priority_items = {
@@ -174,7 +295,18 @@ class ALTTPWeb(WebWorld):
         ["Nyx Edelstein"]
     )
 
-    tutorials = [setup_en, setup_de, setup_es, setup_fr, msu, msu_es, msu_fr, plando, oof_sound]
+    randomize_damage_classes = Tutorial(
+        "Randomize Damage Classes Guide",
+        "A guide to how randomized enemy damage classes affect weapons, items, enemies, bosses, and logic.",
+        "English",
+        "randomize_damage_classes_en.md",
+        "randomize_damage_classes/en",
+        ["Alchav"]
+    )
+
+    tutorials = [
+        setup_en, setup_de, setup_es, setup_fr, msu, msu_es, msu_fr, plando, oof_sound, randomize_damage_classes
+    ]
     game_info_languages = ["en", "fr"]
 
 
@@ -191,6 +323,7 @@ class ALTTPWorld(World):
     settings_key = "lttp_options"
     settings: typing.ClassVar[ALTTPSettings]
     topology_present = True
+    ut_can_gen_without_yaml = True
     explicit_indirect_conditions = False
     item_name_groups = item_name_groups
     location_name_groups = {
@@ -303,8 +436,6 @@ class ALTTPWorld(World):
     fluteboy_credit_texts: typing.Dict[int, str] = \
         {data.item_code: data.flute_boy_credit for data in item_table.values() if data.flute_boy_credit}
 
-    set_rules = set_rules
-
     create_items = generate_itempool
 
     # custom instance vars
@@ -335,9 +466,9 @@ class ALTTPWorld(World):
     def __init__(self, *args, **kwargs):
         self.dungeon_local_item_names = set()
         self.dungeon_specific_item_names = set()
-        self.in_game_hint_data = None
         self.key_rings = set()
         self.key_ring_data = default_key_ring_data.copy()
+        self.in_game_hint_data = None
         self.rom_name_available_event = threading.Event()
         self.pushed_shop_inventories = threading.Event()
         self.has_progressive_bows = False
@@ -353,6 +484,8 @@ class ALTTPWorld(World):
         self.shops = []
         self.enemy_combat_model = None
         self.enemy_shuffle_state = None
+        self.ut_replay_data = None
+        self.ut_pending_entrance_connections = None
         self.pot_shuffle_state = None
         self.puzzle_shuffle_state = None
         self.logical_heart_containers = 10
@@ -366,13 +499,15 @@ class ALTTPWorld(World):
 
     def generate_early(self):
         multiworld = self.multiworld
+        self.ut_replay_data = self._get_ut_replay_data()
+        if self.ut_replay_data:
+            self._apply_ut_replay_options(self.ut_replay_data)
 
         self.fix_trock_doors = (self.options.entrance_shuffle != 'vanilla' or self.options.mode == 'inverted')
         self.fix_skullwoods_exit = self.options.entrance_shuffle not in ['vanilla', 'simple', 'restricted', 'dungeons_simple']
         self.fix_palaceofdarkness_exit = self.options.entrance_shuffle not in ['dungeons_simple', 'vanilla', 'simple', 'restricted']
         self.fix_trock_exit = self.options.entrance_shuffle not in ['vanilla', 'simple', 'restricted', 'dungeons_simple']
 
-        # fairy bottle fills
         bottle_options = [
             "Bottle (Red Potion)", "Bottle (Green Potion)", "Bottle (Blue Potion)",
             "Bottle (Bee)", "Bottle (Good Bee)"
@@ -383,7 +518,11 @@ class ALTTPWorld(World):
         self.pyramid_fairy_bottle_fill = self.random.choice(bottle_options)
 
         if self.options.pot_shuffle:
-            self.pot_shuffle_state = generate_pot_shuffle(self)
+            pot_shuffle = _get_ut_replay_value(self.ut_replay_data, "ut_pot_shuffle", "pot_shuffle")
+            if pot_shuffle is not None:
+                self.pot_shuffle_state = _decode_ut_pot_shuffle(pot_shuffle)
+            else:
+                self.pot_shuffle_state = generate_pot_shuffle(self)
 
         locked_small_key_drops = collections.Counter()
         if not self.options.key_drop_shuffle:
@@ -408,15 +547,27 @@ class ALTTPWorld(World):
         elif self.options.key_rings == 'random_dungeons':
             self.key_rings = set(self.random.sample(key_ring_option_names,
                                                     self.random.randint(0, len(key_ring_option_names))))
+        key_rings = _get_ut_replay_value(self.ut_replay_data, "ut_key_rings", "key_rings")
+        if key_rings is not None:
+            self.key_rings = set(key_rings)
+        key_ring_data = _get_ut_replay_value(self.ut_replay_data, "ut_key_ring_data", "key_ring_data")
+        if key_ring_data is not None:
+            self.key_ring_data = dict(key_ring_data)
 
         if self.options.mode == 'standard':
             hyrule_castle_key_item = self.get_dungeon_small_key_item_name("Small Key (Hyrule Castle)")
-            if self.options.small_key_shuffle:
+            if self.options.small_key_shuffle or (self.key_rings and hyrule_castle_key_item):
                 if hyrule_castle_key_item:
                     if (self.options.small_key_shuffle not in
                             (small_key_shuffle.option_universal, small_key_shuffle.option_own_dungeons,
                              small_key_shuffle.option_start_with)):
                         self.multiworld.local_early_items[self.player][hyrule_castle_key_item] = 1
+                        early_items = self.multiworld.local_early_items[self.player]
+                        early_count = early_items.pop(hyrule_castle_key_item)
+                        previous_early_items = list(early_items.items())
+                        early_items.clear()
+                        early_items[hyrule_castle_key_item] = early_count
+                        early_items.update(previous_early_items)
                     self.options.local_items.value.add(hyrule_castle_key_item)
                 self.options.non_local_items.value -= {
                     "Small Key (Hyrule Castle)",
@@ -425,6 +576,11 @@ class ALTTPWorld(World):
             if self.options.big_key_shuffle:
                 self.options.local_items.value.add("Big Key (Hyrule Castle)")
                 self.options.non_local_items.value.discard("Big Key (Hyrule Castle)")
+                if (
+                    not self.options.big_key_shuffle.in_dungeon
+                    and self.options.big_key_shuffle != big_key_shuffle.option_start_with
+                ):
+                    self.dungeon_local_item_names.add("Big Key (Hyrule Castle)")
 
         # system for sharing ER layouts
         self.er_seed = str(multiworld.random.randint(0, 2 ** 64))
@@ -462,6 +618,10 @@ class ALTTPWorld(World):
                     self.dungeon_specific_item_names |= self.item_name_groups[option.item_name_group]
                 else:
                     self.options.local_items.value |= self.dungeon_local_item_names
+        if self.options.small_key_shuffle == "original_dungeon" and self.key_rings:
+            self.dungeon_local_item_names -= self.item_name_groups["Small Keys"]
+            self.dungeon_specific_item_names -= self.item_name_groups["Small Keys"]
+            self.options.local_items.value |= self.item_name_groups["Small Keys"]
 
         self.difficulty_requirements = difficulties[self.options.item_pool.current_key]
         self.logical_heart_pieces = self.difficulty_requirements.heart_piece_limit
@@ -476,13 +636,6 @@ class ALTTPWorld(World):
             self.options.non_local_items.value -= item_name_groups['Crystals']
 
     create_dungeons = create_dungeons
-
-    def setup_puzzle_shuffle(self) -> None:
-        if not self.options.randomize_puzzles:
-            return
-        if self.puzzle_shuffle_state is None:
-            self.puzzle_shuffle_state = generate_puzzle_shuffle(self)
-        self.pot_shuffle_state = apply_puzzle_pot_modifications(self.pot_shuffle_state, self.puzzle_shuffle_state)
 
     def create_regions(self):
         player = self.player
@@ -513,6 +666,24 @@ class ALTTPWorld(World):
 
         multiworld.random = old_random
         plando_connect(multiworld, player)
+        entrance_connections = _get_ut_replay_value(self.ut_replay_data, "ut_entrance_connections", "entrance_connections")
+        if entrance_connections is not None:
+            self.ut_pending_entrance_connections = _apply_ut_entrance_connections(
+                self,
+                entrance_connections,
+            )
+            _apply_ut_region_worlds(self)
+            _refresh_ut_entrance_derived_flags(self)
+
+    def set_rules(self) -> None:
+        set_rules(self)
+        if self.ut_pending_entrance_connections:
+            self.ut_pending_entrance_connections = _apply_ut_entrance_connections(
+                self,
+                self.ut_pending_entrance_connections,
+            )
+            _apply_ut_region_worlds(self)
+            _refresh_ut_entrance_derived_flags(self)
 
     def collect_item(self, state: CollectionState, item: Item, remove=False):
         item_name = item.name
@@ -598,7 +769,21 @@ class ALTTPWorld(World):
         elif item.advancement:
             return item_name
 
+    def get_dungeon_small_key_item_name(self, small_key_name: str) -> typing.Optional[str]:
+        key_ring_name = small_key_name_to_key_ring.get(small_key_name)
+        if key_ring_name and small_key_name_to_key_ring_option[small_key_name] in self.key_rings:
+            if self.key_ring_data[key_ring_name] > 1:
+                return key_ring_name
+            return small_key_name if self.key_ring_data[key_ring_name] else None
+        return small_key_name
+
     def collect(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.add_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item)
         if item_name:
             state.add_item(item_name, self.player)
@@ -607,6 +792,12 @@ class ALTTPWorld(World):
         return False
 
     def remove(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.remove_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item, True)
         if item_name:
             state.remove_item(item_name, self.player)
@@ -618,8 +809,13 @@ class ALTTPWorld(World):
         from Fill import fill_restrictive, FillError
         if not self.options.boss_prize_shuffle:
             attempts = 5
-            all_state = self.multiworld.get_all_state(perform_sweep=False)
             crystals = [self.create_item(name) for name in boss_prize_items]
+            all_state = self.multiworld.get_all_state(perform_sweep=False)
+            if not self.options.key_drop_shuffle:
+                for key_data in key_drop_data.values():
+                    fixed_key_drop_item = self.create_item(key_data[3])
+                    if fixed_key_drop_item.type in {"SmallKey", "BigKey"}:
+                        self.collect(all_state, fixed_key_drop_item)
             for crystal in crystals:
                 all_state.remove(crystal)
             all_state.sweep_for_advancements()
@@ -636,28 +832,61 @@ class ALTTPWorld(World):
             placed_prizes = {loc.item.name for loc in crystal_locations if loc.item}
             unplaced_prizes = [crystal for crystal in crystals if crystal.name not in placed_prizes]
             empty_crystal_locations = [loc for loc in crystal_locations if not loc.item]
-            for attempt in range(attempts):
+            last_error = None
+
+            for _ in range(attempts):
                 try:
                     prizepool = unplaced_prizes.copy()
                     prize_locs = empty_crystal_locations.copy()
                     self.multiworld.random.shuffle(prize_locs)
-                    fill_restrictive(self.multiworld, all_state, prize_locs, prizepool, True, lock=True,
-                                     name="LttP Dungeon Prizes")
+                    fill_restrictive(self.multiworld, all_state.copy(), prize_locs, prizepool, True,
+                                     lock=True, name="LttP Dungeon Prizes")
                 except FillError as e:
-                    lttp_logger.exception("Failed to place dungeon prizes (%s). Will retry %s more times", e,
-                                                    attempts - attempt)
+                    last_error = e
                     for location in empty_crystal_locations:
+                        if location.item:
+                            location.item.location = None
                         location.item = None
+                        location.locked = False
                     continue
                 break
             else:
-                raise FillError('Unable to place dungeon prizes')
-        if self.options.mode == 'standard' and self.options.small_key_shuffle \
-                and self.options.small_key_shuffle != small_key_shuffle.option_universal and \
-                self.options.small_key_shuffle != small_key_shuffle.option_own_dungeons:
+                raise FillError('Unable to place dungeon prizes') from last_error
+        if self.options.mode == 'standard' and (self.options.small_key_shuffle or self.key_rings) \
+                and self.options.small_key_shuffle not in (
+                    small_key_shuffle.option_universal,
+                    small_key_shuffle.option_own_dungeons,
+                    small_key_shuffle.option_start_with,
+                ):
             hyrule_castle_key_item = self.get_dungeon_small_key_item_name("Small Key (Hyrule Castle)")
             if hyrule_castle_key_item:
                 self.multiworld.local_early_items[self.player][hyrule_castle_key_item] = 1
+                early_items = self.multiworld.local_early_items[self.player]
+                early_count = early_items.pop(hyrule_castle_key_item)
+                previous_early_items = list(early_items.items())
+                early_items.clear()
+                early_items[hyrule_castle_key_item] = early_count
+                early_items.update(previous_early_items)
+
+    def setup_puzzle_shuffle(self) -> None:
+        if not self.options.randomize_puzzles:
+            return
+        puzzle_shuffle = _get_ut_replay_value(self.ut_replay_data, "ut_puzzle_shuffle", "puzzle_shuffle")
+        if puzzle_shuffle is not None:
+            self.puzzle_shuffle_state = decode_puzzle_shuffle(puzzle_shuffle)
+        elif self.puzzle_shuffle_state is None:
+            self.puzzle_shuffle_state = generate_puzzle_shuffle(self)
+        self.pot_shuffle_state = apply_puzzle_pot_modifications(self.pot_shuffle_state, self.puzzle_shuffle_state)
+
+    def post_fill(self) -> None:
+        location_items = _get_ut_replay_value(self.ut_replay_data, "ut_location_items", "location_items")
+        if location_items is not None:
+            _apply_ut_location_items(self, location_items)
+
+    def generate_basic(self) -> None:
+        location_items = _get_ut_replay_value(self.ut_replay_data, "ut_location_items", "location_items")
+        if location_items is not None:
+            _apply_ut_location_items(self, location_items)
 
     @classmethod
     def stage_pre_fill(cls, world):
@@ -665,7 +894,7 @@ class ALTTPWorld(World):
         fill_dungeons_restrictive(world)
 
     @classmethod
-    def stage_generate_output(cls, multiworld, output_directory):
+    def stage_pre_output(cls, multiworld):
         push_shop_inventories(multiworld)
 
     def generate_output(self, output_directory: str):
@@ -817,6 +1046,7 @@ class ALTTPWorld(World):
                 and (
                     (item.name == "Hammer" and world.options.enemy_shuffle)
                     or (item.name == "Small Key (Hyrule Castle)" and world.options.mode == "standard")
+                    or (item.name == "Big Key (Hyrule Castle)" and world.options.mode == "standard")
                     or (
                         world.options.entrance_shuffle.current_key in complex_entrance_shuffle_modes
                         and (
@@ -998,7 +1228,7 @@ class ALTTPWorld(World):
         return GetBeemizerItem(self.multiworld, self.player, item)
 
     def get_pre_fill_items(self):
-        res = [] if self.options.boss_prize_shuffle else [self.create_item(name) for name in boss_prize_items]
+        res = []
         if self.dungeon_local_item_names:
             for dungeon in self.dungeons.values():
                 for item in dungeon.all_items:
@@ -1014,18 +1244,21 @@ class ALTTPWorld(World):
             # they are used by the alttp-poptracker pack (https://github.com/StripesOO7/alttp-ap-poptracker-pack)
             # for convenient auto-tracking of the generated settings and adjusting the tracker accordingly
 
-            slot_options = ["crystals_needed_for_gt", "crystals_needed_for_ganon", "dungeons_needed_for_ganon",
-                            "open_pyramid", "big_key_shuffle", "small_key_shuffle", "compass_shuffle", "map_shuffle",
-                            "progressive", "swordless", "retro_bow", "retro_caves", "shop_item_slots",
-                            "boss_shuffle", "pot_shuffle", "enemy_shuffle", "key_drop_shuffle", "bombless_start",
-                            "randomize_puzzles",
-                            "randomize_shop_inventories", "shuffle_shop_inventories", "shuffle_capacity_upgrades",
-                            "randomize_damage_classes", "preserve_melee_damage_classes",
-                            "max_attacks_in_logic", "entrance_shuffle",
-                            "dark_room_logic", "goal", "mode",
-                            "triforce_pieces_mode", "triforce_pieces_percentage", "triforce_pieces_required",
-                            "triforce_pieces_available", "triforce_pieces_extra",
-            ]
+            slot_options = sorted({
+                "crystals_needed_for_gt", "crystals_needed_for_ganon", "dungeons_needed_for_ganon",
+                "open_pyramid", "big_key_shuffle", "small_key_shuffle", "compass_shuffle", "map_shuffle",
+                "progressive", "swordless", "retro_bow", "retro_caves", "shop_item_slots",
+                "boss_shuffle", "pot_shuffle", "enemy_shuffle", "key_drop_shuffle", "bombless_start",
+                "randomize_shop_inventories", "shuffle_shop_inventories", "shuffle_capacity_upgrades",
+                "boss_prize_shuffle", "randomize_damage_classes", "preserve_melee_damage_classes",
+                "max_attacks_in_logic",
+                "randomize_puzzles",
+                "entrance_shuffle",
+                "dark_room_logic", "goal", "mode",
+                "triforce_pieces_mode", "triforce_pieces_percentage", "triforce_pieces_required",
+                "triforce_pieces_available", "triforce_pieces_extra",
+                *ALTTP_UT_LOGIC_OPTION_NAMES,
+            })
 
             slot_data = {option_name: getattr(self.options, option_name).value for option_name in slot_options}
 
@@ -1034,7 +1267,441 @@ class ALTTPWorld(World):
                 'tr_medalion': self.required_medallions[1],
                 }
             )
+
+            self.rom_name_available_event.wait()
+            if self.in_game_hint_data:
+                slot_data["alttp_hint_texts"] = self.in_game_hint_data["hints"]
+            slot_data.update(self._build_ut_replay_data())
         return slot_data
+
+    @staticmethod
+    def interpret_slot_data(slot_data: dict[str, typing.Any]) -> typing.Optional[dict[str, typing.Any]]:
+        if "alttp_ut" in slot_data:
+            return slot_data["alttp_ut"]
+        if slot_data.get("ut_replay"):
+            return slot_data
+        return None
+
+    def _get_ut_replay_data(self) -> typing.Optional[dict[str, typing.Any]]:
+        passthrough = getattr(self.multiworld, "re_gen_passthrough", None)
+        if not passthrough:
+            return None
+        replay_data = passthrough.get(self.game)
+        if not replay_data:
+            return None
+        return typing.cast(dict[str, typing.Any], replay_data)
+
+    def _apply_ut_replay_options(self, replay_data: dict[str, typing.Any]) -> None:
+        option_values = replay_data.get("options", replay_data)
+        for option_name in ALTTP_UT_LOGIC_OPTION_NAMES:
+            if option_name not in option_values:
+                continue
+            value = option_values[option_name]
+            option_type = type(self.options).type_hints.get(option_name)
+            if option_type is not None:
+                setattr(self.options, option_name, option_type.from_any(value))
+
+    def _build_ut_replay_data(self) -> dict[str, typing.Any]:
+        return {
+            "ut_replay": True,
+            "ut_entrance_connections": _encode_ut_entrance_connections(self),
+            "ut_light_world_regions": sorted(
+                region.name for region in self.multiworld.get_regions(self.player) if region.is_light_world
+            ),
+            "ut_dark_world_regions": sorted(
+                region.name for region in self.multiworld.get_regions(self.player) if region.is_dark_world
+            ),
+            "ut_key_rings": sorted(self.key_rings),
+            "ut_key_ring_data": dict(self.key_ring_data),
+            "ut_location_items": _encode_ut_location_items(self),
+            "ut_pot_shuffle": _encode_ut_pot_shuffle(self.pot_shuffle_state),
+            "ut_puzzle_shuffle": encode_puzzle_shuffle(self.puzzle_shuffle_state),
+            "ut_shop_inventories": _encode_ut_shop_inventories(self),
+            "ut_shop_locations": _encode_ut_shop_locations(self),
+            "ut_take_any_caves": _encode_ut_take_any_caves(self),
+            "ut_bosses": encode_ut_bosses(self),
+            "ut_enemy_combat_model": _encode_ut_enemy_combat_model(self.enemy_combat_model),
+            "ut_enemy_shuffle": _encode_ut_enemy_shuffle(self.enemy_shuffle_state),
+        }
+
+
+def _get_ut_replay_value(
+    replay_data: typing.Optional[dict[str, typing.Any]],
+    key: str,
+    legacy_key: typing.Optional[str] = None,
+):
+    if not replay_data:
+        return None
+    if key in replay_data:
+        return replay_data[key]
+    if legacy_key and legacy_key in replay_data:
+        return replay_data[legacy_key]
+    return None
+
+
+def _encode_ut_location_items(world: ALTTPWorld) -> dict[str, dict[str, typing.Any]]:
+    location_items = {}
+    for location_name in ALTTP_UT_LOGIC_LOCATION_ITEM_NAMES:
+        try:
+            location = world.multiworld.get_location(location_name, world.player)
+        except KeyError:
+            continue
+        if location.item is None:
+            continue
+        location_items[location_name] = {
+            "item": location.item.name,
+            "player": location.item.player,
+            "classification": int(location.item.classification),
+        }
+    return location_items
+
+
+def _apply_ut_location_items(world: ALTTPWorld, location_items: dict[str, dict[str, typing.Any]]) -> None:
+    for location_name, item_data in location_items.items():
+        try:
+            location = world.multiworld.get_location(location_name, world.player)
+        except KeyError:
+            continue
+        item_name = str(item_data["item"])
+        item_player = int(item_data["player"])
+        if item_player == world.player and item_name in item_init_table:
+            location.item = world.create_item(item_name)
+        else:
+            location.item = world.create_item("Rupees (20)")
+        if "classification" in item_data:
+            location.item.classification = ItemClassification(int(item_data["classification"]))
+        location.item.location = location
+
+
+def _encode_ut_entrance_connections(world: ALTTPWorld) -> list[list[str]]:
+    connections = []
+    for region in world.multiworld.get_regions(world.player):
+        for entrance in region.entrances:
+            if entrance.connected_region is not None:
+                connections.append([entrance.name, entrance.connected_region.name])
+    connections.sort()
+    return connections
+
+
+def _apply_ut_entrance_connections(world: ALTTPWorld, connections: list[list[str]]) -> list[list[str]]:
+    entrances = {
+        entrance.name: entrance
+        for region in world.multiworld.get_regions(world.player)
+        for entrance in region.entrances
+    }
+    regions = {
+        region.name: region
+        for region in world.multiworld.get_regions(world.player)
+    }
+    pending = []
+    for entrance_name, region_name in connections:
+        entrance = entrances.get(entrance_name)
+        region = regions.get(region_name)
+        if entrance is None or region is None:
+            pending.append([entrance_name, region_name])
+            continue
+        if entrance.connected_region is not None and entrance in entrance.connected_region.entrances:
+            entrance.connected_region.entrances.remove(entrance)
+        entrance.connect(region)
+    return pending
+
+
+def _apply_ut_region_worlds(world: ALTTPWorld) -> None:
+    light_world_regions = _get_ut_replay_value(world.ut_replay_data, "ut_light_world_regions")
+    dark_world_regions = _get_ut_replay_value(world.ut_replay_data, "ut_dark_world_regions")
+    if light_world_regions is None or dark_world_regions is None:
+        return
+    light_world_regions = set(light_world_regions)
+    dark_world_regions = set(dark_world_regions)
+    for region in world.multiworld.get_regions(world.player):
+        region.is_light_world = region.name in light_world_regions
+        region.is_dark_world = region.name in dark_world_regions
+
+
+def _refresh_ut_entrance_derived_flags(world: ALTTPWorld) -> None:
+    multiworld = world.multiworld
+    player = world.player
+
+    try:
+        world.swamp_patch_required = (
+            multiworld.get_entrance('Dam', player).connected_region.name != 'Dam'
+            or multiworld.get_entrance('Swamp Palace', player).connected_region.name != 'Swamp Palace (Entrance)'
+        )
+        world.powder_patch_required = multiworld.get_entrance('Potion Shop', player).connected_region.name != 'Potion Shop'
+        world.ganon_at_pyramid = multiworld.get_entrance('Pyramid Hole', player).connected_region.name == 'Pyramid'
+        world.ganonstower_vanilla = (
+            multiworld.get_entrance('Ganons Tower', player).connected_region.name == 'Ganons Tower (Entrance)'
+        )
+    except (AttributeError, KeyError):
+        pass
+
+
+def _encode_ut_pot_shuffle(pot_shuffle_state) -> typing.Optional[dict[str, list[list[int]]]]:
+    if not pot_shuffle_state:
+        return None
+    return {
+        str(room_id): [[pot.x, pot.y, pot.item] for pot in pots]
+        for room_id, pots in sorted(pot_shuffle_state.items())
+    }
+
+
+def _decode_ut_pot_shuffle(data: typing.Optional[dict[str, list[list[int]]]]):
+    if not data:
+        return None
+    from .PotShuffle import FilledPot
+
+    return {
+        int(room_id): tuple(FilledPot(*pot_data) for pot_data in pots)
+        for room_id, pots in data.items()
+    }
+
+
+def _encode_ut_shop_locations(world: ALTTPWorld) -> dict[str, dict[str, int]]:
+    from .Shops import ShopType
+
+    return {
+        location.name: {
+            "price": int(location.shop_price),
+            "price_type": int(location.shop_price_type),
+        }
+        for location in world.get_locations()
+        if (getattr(location, "shop_slot", None) is not None
+            and getattr(location, "shop", None) is not None
+            and location.shop.type != ShopType.TakeAny
+            and not location.shop_slot_disabled)
+    }
+
+
+def _apply_ut_shop_locations(world: ALTTPWorld) -> None:
+    shop_locations = _get_ut_replay_value(world.ut_replay_data, "ut_shop_locations", "shop_locations")
+    if shop_locations is None:
+        return
+    from .Shops import ShopType, shop_price_rules
+
+    for location in world.get_locations():
+        if getattr(location, "shop_slot", None) is None:
+            continue
+        if location.shop.type == ShopType.TakeAny:
+            continue
+        location_data = shop_locations.get(location.name)
+        if location_data is None:
+            location.access_rule = lambda state: False
+            location.locked = True
+            location.shop_slot_disabled = True
+            continue
+        location.locked = False
+        location.shop_slot_disabled = False
+        location.shop_price = int(location_data["price"])
+        location.shop_price_type = int(location_data["price_type"])
+        location.access_rule = lambda state, spot=location: shop_price_rules(state, world.player, spot)
+
+
+def _encode_ut_shop_inventory(inventory: list[typing.Optional[dict]]) -> list[typing.Optional[dict[str, typing.Any]]]:
+    return [
+        None if inventory_item is None else {
+            "item": inventory_item["item"],
+            "price": int(inventory_item["price"]),
+            "price_type": int(inventory_item["price_type"]),
+            "max": int(inventory_item["max"]),
+            "replacement": inventory_item["replacement"],
+            "replacement_price": int(inventory_item["replacement_price"]),
+            "replacement_price_type": int(inventory_item["replacement_price_type"]),
+            "player": int(inventory_item["player"]),
+        }
+        for inventory_item in inventory
+    ]
+
+
+def _encode_ut_shop_inventories(world: ALTTPWorld) -> dict[str, dict[str, typing.Any]]:
+    from .Shops import ShopType
+
+    return {
+        shop.region.name: {
+            "locked": bool(shop.locked),
+            "shopkeeper_config": int(shop.shopkeeper_config),
+            "inventory": _encode_ut_shop_inventory(shop.inventory),
+        }
+        for shop in world.shops
+        if shop.type != ShopType.TakeAny
+    }
+
+
+def _apply_ut_shop_inventories(world: ALTTPWorld) -> None:
+    shop_inventories = _get_ut_replay_value(world.ut_replay_data, "ut_shop_inventories", "shop_inventories")
+    if shop_inventories is None:
+        return
+    for shop in world.shops:
+        shop_data = shop_inventories.get(shop.region.name)
+        if shop_data is None:
+            continue
+        shop.locked = bool(shop_data["locked"])
+        shop.shopkeeper_config = int(shop_data["shopkeeper_config"])
+        shop.clear_inventory()
+        for slot, inventory_data in enumerate(shop_data["inventory"]):
+            if inventory_data is not None:
+                shop.add_inventory(
+                    slot,
+                    inventory_data["item"],
+                    int(inventory_data["price"]),
+                    int(inventory_data["max"]),
+                    inventory_data["replacement"],
+                    int(inventory_data["replacement_price"]),
+                    int(inventory_data["player"]),
+                    int(inventory_data["price_type"]),
+                    int(inventory_data["replacement_price_type"]),
+                )
+
+
+def _encode_ut_take_any_caves(world: ALTTPWorld) -> typing.Optional[dict[str, dict[str, typing.Any]]]:
+    if not world.options.retro_caves:
+        return None
+    from .ItemPool import take_any_replay_locations
+
+    take_any_data = {}
+    for region_name in take_any_replay_locations:
+        try:
+            region = world.multiworld.get_region(region_name, world.player)
+        except KeyError:
+            return None
+        if not region.entrances or region.shop is None:
+            return None
+        entrance = region.entrances[0]
+        location = next((location for location in region.locations if location.name == region_name), None)
+        location_item = None
+        if location and location.item:
+            location_item = {
+                "item": location.item.name,
+                "classification": int(location.item.classification),
+                "shop_slot": int(location.shop_slot),
+            }
+        take_any_data[region_name] = {
+            "hint": region.hint_text,
+            "entrance": entrance.name,
+            "target": int(entrance.target),
+            "room_id": int(region.shop.room_id),
+            "shopkeeper_config": int(region.shop.shopkeeper_config),
+            "custom": bool(region.shop.custom),
+            "locked": bool(region.shop.locked),
+            "inventory": _encode_ut_shop_inventory(region.shop.inventory),
+            "location_item": location_item,
+        }
+    return take_any_data
+
+
+def _encode_ut_enemy_combat_model(combat_model) -> typing.Optional[dict[str, typing.Any]]:
+    if combat_model is None:
+        return None
+    return {
+        "damage_sources": [
+            [source.name, source.damage_class, list(source.subclasses)]
+            for source in combat_model.damage_sources
+        ],
+        "sprite_damage_subclasses": [list(row) for row in combat_model.sprite_damage_subclasses],
+        "enemy_health_table": list(combat_model.enemy_health_table),
+    }
+
+
+def _decode_ut_enemy_combat_model(data: typing.Optional[dict[str, typing.Any]]):
+    if not data:
+        return None
+    from .enemizer_data.enemy_combat_data import DamageSource, EnemyCombatModel
+
+    return EnemyCombatModel(
+        damage_sources=tuple(
+            DamageSource(str(name), int(damage_class), tuple(int(subclass) for subclass in subclasses))
+            for name, damage_class, subclasses in data["damage_sources"]
+        ),
+        sprite_damage_subclasses=tuple(
+            tuple(int(subclass) for subclass in row)
+            for row in data["sprite_damage_subclasses"]
+        ),
+        enemy_health_table=bytes(data["enemy_health_table"]),
+    )
+
+
+def _encode_dataclass_instance(instance) -> dict[str, typing.Any]:
+    return {
+        field.name: _encode_dataclass_value(getattr(instance, field.name))
+        for field in fields(instance)
+    }
+
+
+def _encode_dataclass_value(value):
+    if dataclasses.is_dataclass(value):
+        return _encode_dataclass_instance(value)
+    if isinstance(value, tuple):
+        return [_encode_dataclass_value(entry) for entry in value]
+    if isinstance(value, frozenset):
+        return sorted(value)
+    return value
+
+
+def _decode_dataclass_instance(cls, data: dict[str, typing.Any]):
+    values = {}
+    for field in fields(cls):
+        value = data[field.name]
+        if field.name in {"sprites", "all_sprites"}:
+            sprite_cls = _get_ut_enemy_shuffle_sprite_cls(cls, field.name)
+            value = tuple(_decode_dataclass_instance(sprite_cls, entry) for entry in value)
+        values[field.name] = value
+    return cls(**values)
+
+
+def _get_ut_enemy_shuffle_sprite_cls(cls, field_name: str):
+    from .EnemyShuffle import (
+        DungeonEnemySprite,
+        OverworldEnemySprite,
+        RandomizedDungeonEnemySprite,
+        RandomizedOverworldEnemySprite,
+    )
+
+    if cls.__name__ == "DungeonEnemyRoom":
+        return DungeonEnemySprite
+    if cls.__name__ == "RandomizedDungeonEnemyRoom":
+        return RandomizedDungeonEnemySprite
+    if cls.__name__ == "OverworldEnemyArea":
+        return OverworldEnemySprite
+    if cls.__name__ == "RandomizedOverworldEnemyArea":
+        return RandomizedOverworldEnemySprite
+    raise TypeError(f"Unexpected enemy shuffle dataclass field {cls.__name__}.{field_name}")
+
+
+def _encode_ut_enemy_shuffle(enemy_shuffle_state) -> typing.Optional[dict[str, typing.Any]]:
+    if enemy_shuffle_state is None:
+        return None
+    return {
+        "randomized_dungeon_rooms": {
+            str(room_id): _encode_dataclass_instance(room)
+            for room_id, room in sorted(enemy_shuffle_state.randomized_dungeon_rooms.items())
+        },
+        "randomized_overworld_areas": {
+            str(area_id): _encode_dataclass_instance(area)
+            for area_id, area in sorted(enemy_shuffle_state.randomized_overworld_areas.items())
+        },
+        "available_damage_classes": sorted(enemy_shuffle_state.available_damage_classes),
+    }
+
+
+def _apply_ut_enemy_shuffle_state(world: ALTTPWorld) -> None:
+    data = _get_ut_replay_value(world.ut_replay_data, "ut_enemy_shuffle", "enemy_shuffle")
+    if data is None:
+        return
+    from .EnemyShuffle import RandomizedDungeonEnemyRoom, RandomizedOverworldEnemyArea
+
+    if world.enemy_shuffle_state is None:
+        return
+    world.enemy_shuffle_state = dataclasses.replace(
+        world.enemy_shuffle_state,
+        randomized_dungeon_rooms={
+        int(room_id): _decode_dataclass_instance(RandomizedDungeonEnemyRoom, room_data)
+        for room_id, room_data in data["randomized_dungeon_rooms"].items()
+        },
+        randomized_overworld_areas={
+        int(area_id): _decode_dataclass_instance(RandomizedOverworldEnemyArea, area_data)
+        for area_id, area_data in data["randomized_overworld_areas"].items()
+        },
+        available_damage_classes=frozenset(data["available_damage_classes"]),
+    )
 
 
 def get_same_seed(world, seed_def: tuple) -> str:
