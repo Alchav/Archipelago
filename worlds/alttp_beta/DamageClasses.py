@@ -34,6 +34,13 @@ def with_vanilla_standard_escape_damage_rows(combat_model: EnemyCombatModel) -> 
     )
 
 
+def _effective_progressive_bow_limit(world: "ALTTPWorld") -> int:
+    limit = world.difficulty_requirements.progressive_bow_limit
+    if world.options.swordless or world.options.glitches_required == "no_glitches":
+        return max(limit, 2)
+    return limit
+
+
 def get_enemy_shuffle_available_damage_classes(world: "ALTTPWorld", item_names) -> frozenset[int]:
     item_counts = Counter(item_names)
     damage_classes: set[int] = set()
@@ -89,7 +96,7 @@ def get_enemy_shuffle_available_damage_classes(world: "ALTTPWorld", item_names) 
 
     progressive_bow_count = min(
         item_counts["Progressive Bow"] + item_counts["Progressive Bow (Alt)"],
-        world.difficulty_requirements.progressive_bow_limit,
+        _effective_progressive_bow_limit(world),
     )
     has_bow = has_item("Bow") or has_item("Silver Bow") or progressive_bow_count >= 1
     if has_bow:
@@ -162,7 +169,7 @@ def get_enemy_shuffle_available_damage_delivery_context(
 
     progressive_bow_count = min(
         item_counts["Progressive Bow"] + item_counts["Progressive Bow (Alt)"],
-        world.difficulty_requirements.progressive_bow_limit,
+        _effective_progressive_bow_limit(world),
     )
     has_bow = has_item("Bow") or has_item("Silver Bow") or progressive_bow_count >= 1
     if has_bow:
@@ -225,6 +232,8 @@ def set_enemy_combat_model(world: "ALTTPWorld", item_names=None) -> None:
             enemy_health_key=world.options.enemy_health.current_key,
             item_pool_key=getattr(getattr(world.options, "item_pool", None), "current_key", "normal"),
             available_damage_classes=item_pool_damage_classes,
+            allow_silverless_ganon=(not world.options.swordless
+                                    and world.options.glitches_required != "no_glitches"),
             hammer_available_for_freeze=True,
             swordless=bool(getattr(world.options, "swordless", False)),
             allow_swordless_medallion_damage=world.options.item_functionality == "easy",

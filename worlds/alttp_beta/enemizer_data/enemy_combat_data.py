@@ -588,6 +588,7 @@ def build_randomized_damage_class_combat_model(
     enemy_health_key: str = "default",
     item_pool_key: str = "normal",
     available_damage_classes: frozenset[int] | None = None,
+    allow_silverless_ganon: bool = False,
     hammer_available_for_freeze: bool = False,
     swordless: bool = False,
     allow_swordless_medallion_damage: bool = False,
@@ -615,6 +616,12 @@ def build_randomized_damage_class_combat_model(
         resolved_effects,
         killable_thieves=killable_thieves,
     )
+    silvers_unavailable = (
+        available_damage_classes is not None and SILVER_ARROW_DAMAGE_CLASS not in available_damage_classes
+    )
+    if allow_silverless_ganon and silvers_unavailable:
+        # The silverless finish uses D6. Preserve the original silver-only D7 row.
+        eligible_sprite_ids = tuple(sprite_id for sprite_id in eligible_sprite_ids if sprite_id != GANON_D7_SPRITE_ID)
     logic_required_sprite_ids = tuple(
         sprite_id
         for sprite_id in eligible_sprite_ids
@@ -629,6 +636,8 @@ def build_randomized_damage_class_combat_model(
     )
     locked_sprite_ids = _get_locked_damage_class_sprite_ids(resolved_effects, eligible_sprite_ids)
     locked_damage_classes = _get_locked_damage_classes_for_item_pool(item_pool_key)
+    if silvers_unavailable and mode in {DAMAGE_CLASS_SWAP_RANDOMIZE_DAMAGE_CLASSES, MIXED_RANDOMIZE_DAMAGE_CLASSES}:
+        locked_damage_classes |= {SILVER_ARROW_DAMAGE_CLASS}
     preserved_damage_classes = (
         MELEE_WEAPON_DAMAGE_CLASSES
         if (
