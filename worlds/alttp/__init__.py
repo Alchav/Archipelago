@@ -607,6 +607,12 @@ class ALTTPWorld(World):
         return small_key_name
 
     def collect(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.add_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item)
         if item_name:
             state.add_item(item_name, self.player)
@@ -615,6 +621,12 @@ class ALTTPWorld(World):
         return False
 
     def remove(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.remove_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item, True)
         if item_name:
             state.remove_item(item_name, self.player)
@@ -644,22 +656,25 @@ class ALTTPWorld(World):
             placed_prizes = {loc.item.name for loc in crystal_locations if loc.item}
             unplaced_prizes = [crystal for crystal in crystals if crystal.name not in placed_prizes]
             empty_crystal_locations = [loc for loc in crystal_locations if not loc.item]
-            for attempt in range(attempts):
+            last_error = None
+            for _ in range(attempts):
                 try:
                     prizepool = unplaced_prizes.copy()
                     prize_locs = empty_crystal_locations.copy()
                     self.multiworld.random.shuffle(prize_locs)
-                    fill_restrictive(self.multiworld, all_state, prize_locs, prizepool, True, lock=True,
+                    fill_restrictive(self.multiworld, all_state.copy(), prize_locs, prizepool, True, lock=True,
                                      name="LttP Dungeon Prizes")
                 except FillError as e:
-                    lttp_logger.exception("Failed to place dungeon prizes (%s). Will retry %s more times", e,
-                                                    attempts - attempt)
+                    last_error = e
                     for location in empty_crystal_locations:
+                        if location.item:
+                            location.item.location = None
                         location.item = None
+                        location.locked = False
                     continue
                 break
             else:
-                raise FillError('Unable to place dungeon prizes')
+                raise FillError('Unable to place dungeon prizes') from last_error
         if self.options.mode == 'standard' and self.options.small_key_shuffle \
                 and self.options.small_key_shuffle != small_key_shuffle.option_universal and \
                 self.options.small_key_shuffle != small_key_shuffle.option_own_dungeons:
