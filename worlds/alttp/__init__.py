@@ -598,6 +598,12 @@ class ALTTPWorld(World):
         return small_key_name
 
     def collect(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.add_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item)
         if item_name:
             state.add_item(item_name, self.player)
@@ -606,6 +612,12 @@ class ALTTPWorld(World):
         return False
 
     def remove(self, state: CollectionState, item: Item) -> bool:
+        small_key_name = key_ring_name_to_small_key.get(item.name)
+        if small_key_name:
+            count = self.key_ring_data[item.name]
+            if count:
+                state.remove_item(small_key_name, self.player, count)
+            return True
         item_name = self.collect_item(state, item, True)
         if item_name:
             state.remove_item(item_name, self.player)
