@@ -47,7 +47,7 @@ from .EnemyLogicTargets import (
     TURTLE_ROCK_POKEY_2_KEY_DROP,
     TURTLE_ROCK_BIG_CHEST_ROOM_TOP_LEFT,
 )
-from .Items import item_factory, item_name_groups, item_table, progression_items
+from .Items import item_factory, item_name_groups, item_table, progression_items, small_key_name_to_key_ring
 from .Options import small_key_shuffle
 from .OverworldGlitchRules import overworld_glitches_rules
 from .PotShuffle import POT_KEY, POT_SWITCH, get_unique_pot_item_position
@@ -67,6 +67,15 @@ from .UnderworldGlitchRules import underworld_glitches_rules
 
 if TYPE_CHECKING:
     from . import ALTTPWorld
+
+
+dungeon_completion_locations = boss_prize_locations + ('Agahnim 1', 'Agahnim 2')
+
+
+def has_reachable_dungeons(state: CollectionState, player: int, count: int) -> bool:
+    if count <= 0:
+        return True
+    return sum(state.can_reach(name, 'Location', player) for name in dungeon_completion_locations) >= count
 
 
 SWAMP_HOOKSHOT_ROOM_ID = 0x36

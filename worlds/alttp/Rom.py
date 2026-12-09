@@ -2746,6 +2746,10 @@ def write_strings(rom: TokenRom, multiworld: MultiWorld, player: int):
         return get_hint_text(multiworld, player, dest, ped_hint)
 
     # We still need the older hints of course. Those are done here.
+    def clear_hint_text(dest) -> str:
+        description = hint_text(dest)
+        return description[3:] if description.startswith("in ") else description
+
 
     silverarrows = multiworld.find_item_locations('Silver Bow', player, True)
     local_random.shuffle(silverarrows)

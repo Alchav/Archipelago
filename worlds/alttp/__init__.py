@@ -589,6 +589,14 @@ class ALTTPWorld(World):
         elif item.advancement:
             return item_name
 
+    def get_dungeon_small_key_item_name(self, small_key_name: str) -> typing.Optional[str]:
+        key_ring_name = small_key_name_to_key_ring.get(small_key_name)
+        if key_ring_name and small_key_name_to_key_ring_option[small_key_name] in self.key_rings:
+            if self.key_ring_data[key_ring_name] > 1:
+                return key_ring_name
+            return small_key_name if self.key_ring_data[key_ring_name] else None
+        return small_key_name
+
     def collect(self, state: CollectionState, item: Item) -> bool:
         item_name = self.collect_item(state, item)
         if item_name:
