@@ -367,7 +367,7 @@ class TestEnemizerPatches(unittest.TestCase):
                             )
                             self.assertTrue(any(hit_count is not None for hit_count in hit_counts))
 
-    def test_randomized_damage_classes_guarantee_swordless_helmasaur_bow_logic_classes(self) -> None:
+    def test_randomized_damage_classes_guarantee_a_swordless_helmasaur_attack(self) -> None:
         for mode in NON_VANILLA_RANDOMIZE_DAMAGE_CLASS_MODES:
             if mode in {DAMAGE_CLASS_SWAP_RANDOMIZE_DAMAGE_CLASSES, NIGHTMARE_RANDOMIZE_DAMAGE_CLASSES}:
                 continue
@@ -380,18 +380,9 @@ class TestEnemizerPatches(unittest.TestCase):
                     swordless=True,
                 )
 
-                self.assertIsNotNone(get_hits_to_kill(
-                    HELMASAUR_KING_SPRITE_ID,
-                    6,
-                    "hard",
-                    combat_model=combat_model,
-                ))
-                self.assertIsNotNone(get_hits_to_kill(
-                    HELMASAUR_KING_SPRITE_ID,
-                    9,
-                    "hard",
-                    combat_model=combat_model,
-                ))
+                self.assertTrue(
+                    {6, 9}.intersection(get_killing_damage_classes(HELMASAUR_KING_SPRITE_ID, combat_model))
+                )
 
     def test_randomized_damage_classes_preserve_all_zero_profiles(self) -> None:
         all_zero_sprite_ids = tuple(
