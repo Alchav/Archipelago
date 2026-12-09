@@ -75,7 +75,7 @@ from .Text import KingsReturn_texts, Sanctuary_texts, Kakariko_texts, Blacksmith
     DeathMountain_texts, \
     LostWoods_texts, WishingWell_texts, DesertPalace_texts, MountainTower_texts, LinksHouse_texts, Lumberjacks_texts, \
     SickKid_texts, FluteBoy_texts, Zora_texts, MagicShop_texts, Sahasrahla_names
-from .Items import item_table, item_name_groups, progression_items
+from .Items import item_table, item_name_groups, progression_items, key_ring_table
 from .EntranceShuffle import door_addresses
 from .Options import small_key_shuffle
 
@@ -903,6 +903,8 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
                     if location.parent_region.dungeon.is_dungeon_item(location.item):
                         if location.item.bigkey:
                             itemid = 0x32
+                        elif location.item.smallkeyring:
+                            itemid = 0xCE
                         elif location.item.smallkey:
                             itemid = 0x24
                         elif location.item.map:
@@ -1009,6 +1011,12 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         credits_total += 30 if local_world.options.include_witch_hut else 27
     if local_world.options.shuffle_capacity_upgrades:
         credits_total += 2
+
+    key_ring_bytes = [0] * 16
+    for key_ring in key_ring_table:
+        key_ring_bytes[key_ring.quantity_table_index] = local_world.key_ring_data[key_ring.item_name]
+    key_ring_bytes[1] = key_ring_bytes[0]
+    rom.write_bytes(0x186390, key_ring_bytes)
 
     rom.write_byte(0x187010, credits_total)  # dynamic credits
 
@@ -1518,6 +1526,8 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
                 'Small Key (Misery Mire)': [0x383], 'Small Key (Turtle Rock)': [0x388],
                 'Small Key (Ganons Tower)': [0x389],
                 'Small Key (Universal)': [0x38B], 'Small Key (Hyrule Castle)': [0x37C, 0x37D]}
+        key_rings = {key_ring.item_name: (keys[key_ring.small_key_name], local_world.key_ring_data[key_ring.item_name])
+                     for key_ring in key_ring_table}
         bottles = {'Bottle': 2, 'Bottle (Red Potion)': 3, 'Bottle (Green Potion)': 4, 'Bottle (Blue Potion)': 5,
                    'Bottle (Fairy)': 6, 'Bottle (Bee)': 7, 'Bottle (Good Bee)': 8}
         rupees = {'Rupee (1)': 1, 'Rupees (5)': 5, 'Rupees (20)': 20, 'Rupees (50)': 50, 'Rupees (100)': 100,
@@ -1537,6 +1547,10 @@ def patch_rom(multiworld: MultiWorld, rom: TokenRom, player: int):
         elif item.name in keys:
             for address in keys[item.name]:
                 equip[address] = min(equip[address] + 1, 99)
+        elif item.name in key_rings:
+            addresses, quantity = key_rings[item.name]
+            for address in addresses:
+                equip[address] = min(equip[address] + quantity, 99)
         elif item.name in bottles:
             if equip[0x34F] < 4:
                 equip[0x35C + equip[0x34F]] = bottles[item.name]
