@@ -846,6 +846,7 @@ class ALTTPOptions(PerGameCommonOptions):
     triforce_pieces_extra: TriforcePiecesExtra
     entrance_shuffle: EntranceShuffle
     entrance_shuffle_seed: EntranceShuffleSeed
+    boss_prize_shuffle: BossPrizeShuffle
     big_key_shuffle: big_key_shuffle
     small_key_shuffle: small_key_shuffle
     key_drop_shuffle: key_drop_shuffle
@@ -884,7 +885,6 @@ class ALTTPOptions(PerGameCommonOptions):
     shuffle_capacity_upgrades: ShuffleCapacityUpgrades
     bombless_start: BomblessStart
     shuffle_prizes: ShufflePrizes
-    boss_prize_shuffle: BossPrizeShuffle
     randomize_puzzles: RandomizePuzzles
     tile_shuffle: TileShuffle
     misery_mire_medallion: MiseryMireMedallion
