@@ -2015,7 +2015,12 @@ def _build_nightmare_sprite_damage_effects(
         )
     )
     if not candidate_damage_classes:
-        candidate_damage_classes = progression_damage_classes
+        available = None if available_damage_classes is None else sorted(available_damage_classes)
+        raise ValueError(
+            f"Nightmare has no eligible defeat damage class for sprite {sprite_id:#04x}: "
+            f"candidate classes {progression_damage_classes}, available classes {available}, "
+            f"swordless={swordless}"
+        )
 
     max_attacks = None if sprite_id in BOSS_DAMAGE_CLASS_RANDOMIZER_SPRITE_IDS else max(1, max_attacks_in_logic)
     if sprite_id == RED_BARI_SPRITE_ID:
