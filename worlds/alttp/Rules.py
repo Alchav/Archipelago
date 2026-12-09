@@ -607,6 +607,8 @@ def global_rules(multiworld: MultiWorld, player: int):
     if world.options.pot_shuffle and _get_shuffled_pot_item_position(world, SKULL_WEST_LOBBY_ROOM_ID, POT_KEY) in SKULL_WEST_LOBBY_TOP_LEFT_POTS:
         add_rule(multiworld.get_location('Skull Woods - West Lobby Pot Key', player),
                  lambda state: state._lttp_has_key('Small Key (Skull Woods)', player, 5))
+        allow_self_locking_items(multiworld.get_location('Skull Woods - West Lobby Pot Key', player),
+                                 'Small Key (Skull Woods)')
 
     def has_skull_woods_boss_keys(state: CollectionState) -> bool:
         return state._lttp_has_key('Small Key (Skull Woods)', player, 5) or has_skull_woods_spike_key_self_lock(state)
