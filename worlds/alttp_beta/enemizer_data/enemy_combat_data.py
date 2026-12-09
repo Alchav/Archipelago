@@ -138,7 +138,6 @@ SPECIAL_DAMAGE_EFFECTS = frozenset({
     STUN_255_FRAMES_EFFECT,
 })
 BOSS_REQUIRED_LOGIC_KILL_DAMAGE_CLASS_GROUPS = {
-    HELMASAUR_KING_SPRITE_ID: ((9,),),
     TRINEXX_RED_HEAD_SPRITE_ID: ((0, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14),),
     TRINEXX_BLUE_HEAD_SPRITE_ID: ((0, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14),),
     GANON_D7_SPRITE_ID: ((9,),),
@@ -148,7 +147,6 @@ BOSS_SWORDLESS_NIGHTMARE_LOGIC_DAMAGE_CLASSES = {
     MOLDORM_SPRITE_ID: (3, 10),
     ARMOS_KNIGHTS_SPRITE_ID: (6, 9, 11, 12, 1, 0),
     LANMOLAS_SPRITE_ID: (6, 9, 11, 12, 1),
-    HELMASAUR_KING_SPRITE_ID: (6, 9),
     ARRGHUS_SPRITE_ID: (6, 9, 11, 12),
     ARRGHUS_FUZZ_SPRITE_ID: (6, 9, 11, 12, 3),
     MOTHULA_SPRITE_ID: (11, 1, 3),
@@ -1597,8 +1595,6 @@ def _get_required_logic_kill_damage_class_groups(sprite_id: int, swordless: bool
         TRINEXX_MAIN_HEAD_SPRITE_ID,
     }:
         return (BOSS_SWORDLESS_NIGHTMARE_LOGIC_DAMAGE_CLASSES[sprite_id],)
-    if swordless and sprite_id == HELMASAUR_KING_SPRITE_ID:
-        return ((6,), (9,))
     if swordless and sprite_id == GANON_D7_SPRITE_ID:
         return (GANON_D7_SWORDLESS_LOGIC_DAMAGE_CLASSES,)
     return BOSS_REQUIRED_LOGIC_KILL_DAMAGE_CLASS_GROUPS.get(sprite_id, tuple())
@@ -1653,10 +1649,12 @@ def get_progression_kill_damage_classes(sprite_id: int) -> tuple[int, ...]:
         return (1, 2, 3, 4, 5, 10)
     if sprite_id == TRINEXX_MAIN_HEAD_SPRITE_ID:
         return (1, 2, 3, 4, 5)
+    if sprite_id == HELMASAUR_KING_SPRITE_ID:
+        # Bomb_CheckSpriteDamage skips the exposed body ($0DB0 >= 3).
+        return tuple(damage_class for damage_class in range(RANDOMIZABLE_DAMAGE_CLASS_COUNT) if damage_class != 8)
     if sprite_id in {
         ARMOS_KNIGHTS_SPRITE_ID,
         LANMOLAS_SPRITE_ID,
-        HELMASAUR_KING_SPRITE_ID,
         ARRGHUS_SPRITE_ID,
         MOTHULA_SPRITE_ID,
         BLIND_SPRITE_ID,
