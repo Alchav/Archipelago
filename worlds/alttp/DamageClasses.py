@@ -31,6 +31,7 @@ def with_vanilla_standard_escape_damage_rows(combat_model: EnemyCombatModel) -> 
         sprite_damage_subclasses=tuple(sprite_damage_subclasses),
         enemy_health_table=combat_model.enemy_health_table,
         gt_only_boss_special_allowed_sprite_ids=combat_model.gt_only_boss_special_allowed_sprite_ids,
+        ganon_only_silvers=combat_model.ganon_only_silvers,
     )
 
 
@@ -39,6 +40,13 @@ def _effective_progressive_bow_limit(world: "ALTTPWorld") -> int:
     if world.options.swordless or world.options.glitches_required == "no_glitches":
         return max(limit, 2)
     return limit
+
+
+def ganon_only_silvers(world: "ALTTPWorld") -> bool:
+    difficulty = getattr(world, "difficulty_requirements", None)
+    return (getattr(world.options, "item_functionality", None) in ("hard", "expert")
+            or (difficulty is not None and difficulty.progressive_bow_limit < 2
+                and (world.options.swordless or world.options.glitches_required == "no_glitches")))
 
 
 def get_enemy_shuffle_available_damage_classes(world: "ALTTPWorld", item_names) -> frozenset[int]:
@@ -232,6 +240,7 @@ def set_enemy_combat_model(world: "ALTTPWorld", item_names=None) -> None:
             enemy_health_key=world.options.enemy_health.current_key,
             item_pool_key=getattr(getattr(world.options, "item_pool", None), "current_key", "normal"),
             available_damage_classes=item_pool_damage_classes,
+            ganon_only_silvers=ganon_only_silvers(world),
             allow_silverless_ganon=(not world.options.swordless
                                     and world.options.glitches_required != "no_glitches"),
             hammer_available_for_freeze=True,

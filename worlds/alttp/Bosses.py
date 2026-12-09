@@ -11,7 +11,6 @@ from .StateHelpers import (
     can_damage_boss_sprite_phases,
     can_damage_blind_sprite,
     can_get_good_bee,
-    can_hit_boss_sprite,
     can_hit_boss_sprite_for_at_least_damage,
     has_fire_source,
     has_sword,
@@ -320,50 +319,39 @@ def AgahnimDefeatRule(state, player: int) -> bool:
 
 def GanonDefeatRule(state, player: int) -> bool:
     torch_relight_magic = _ganon_torch_relight_magic_per_two_hits(state, player)
-    if state.multiworld.worlds[player].options.swordless:
-        return (
-            state.has('Hammer', player)
-            and has_fire_source(state, player)
-            and can_damage_boss_sprite(
-                state,
-                player,
-                GANON_D7_SPRITE_ID,
-                allowed_items=GANON_D7_SWORDLESS_ATTACK_ITEMS,
-                hp_override=GANON_HP_FOR_LOGIC,
-                extra_magic_per_two_hits=torch_relight_magic,
-            )
-        )
-
-    common = has_fire_source(state, player) and can_hit_boss_sprite(
-        state,
-        player,
-        GANON_D6_SPRITE_ID,
-        allowed_items=GANON_D6_ATTACK_ITEMS,
-    )
-    if not common:
+    options = state.multiworld.worlds[player].options
+    if not has_fire_source(state, player) or (options.swordless and not state.has('Hammer', player)):
         return False
 
+    opening_items = GANON_D6_ATTACK_ITEMS + (("Hammer",) if options.swordless else ())
     if can_hit_boss_sprite_for_at_least_damage(
         state,
         player,
         GANON_D6_SPRITE_ID,
         GANON_D6_PHASE_SKIP_DAMAGE,
-        allowed_items=GANON_D6_ATTACK_ITEMS,
+        allowed_items=opening_items,
     ):
         return True
 
-    d7_kill = can_damage_boss_sprite(
+    # Ganon clamps his HP at $D0 and $A0 between the opening phases.
+    opening_plans = tuple(
+        _get_boss_attack_plans(state, player, GANON_D6_SPRITE_ID, allowed_items=opening_items, hp_override=hp)
+        for hp in (0xFF - 0xD0, 0xD0 - 0xA0)
+    )
+    d7_plans = _get_boss_attack_plans(
         state,
         player,
         GANON_D7_SPRITE_ID,
-        allowed_items=GANON_D7_ATTACK_ITEMS,
+        allowed_items=GANON_D7_SWORDLESS_ATTACK_ITEMS if options.swordless else GANON_D7_ATTACK_ITEMS,
         hp_override=GANON_HP_FOR_LOGIC,
         extra_magic_per_two_hits=torch_relight_magic,
     )
-    if state.multiworld.worlds[player].options.glitches_required == 'no_glitches':
-        return d7_kill
+    if can_damage_boss_sprite_phases(state, player, *opening_plans, d7_plans):
+        return True
+    if options.swordless or options.glitches_required == 'no_glitches':
+        return False
 
-    d6_kill = can_damage_boss_sprite(
+    d6_plans = _get_boss_attack_plans(
         state,
         player,
         GANON_D6_SPRITE_ID,
@@ -371,7 +359,7 @@ def GanonDefeatRule(state, player: int) -> bool:
         hp_override=GANON_HP_FOR_LOGIC,
         extra_magic_per_two_hits=torch_relight_magic,
     )
-    return d7_kill or d6_kill
+    return can_damage_boss_sprite_phases(state, player, *opening_plans, d6_plans)
 
 
 boss_table: Dict[str, Tuple[str, Optional[Callable]]] = {

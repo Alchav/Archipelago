@@ -1218,6 +1218,13 @@ def _has_silver_arrow_attack(state: CollectionState, player: int) -> bool:
     return state.has("Silver Bow", player) or (state.has("Bow", player) and state.has("Silver Arrows", player))
 
 
+def _can_use_silvers_on_target(state: CollectionState, player: int, sprite_ids: frozenset[int]) -> bool:
+    from .DamageClasses import ganon_only_silvers
+
+    return (sprite_ids in (frozenset((0xD6,)), frozenset((0xD7,)))
+            or not ganon_only_silvers(state.multiworld.worlds[player]))
+
+
 def _has_sword_beam_attack(state: CollectionState, player: int) -> bool:
     return any(
         state.has(sword, player)
@@ -1362,7 +1369,9 @@ def _build_attack_plans_for_damage_classes(
         if hit_count is not None:
             add_plan(ResourceCosts(magic=MAGIC_POWDER_MAGIC_COST * hit_count), hit_count)
 
-    if item_allowed("Bow") and state.has("Bow", player) and can_shoot_arrows(state, player, 1):
+    silvers_allowed = _can_use_silvers_on_target(state, player, frozenset((sprite_id,)))
+    if (item_allowed("Bow") and (state.has("Bow", player) or (not silvers_allowed and state.has("Silver Bow", player)))
+            and can_shoot_arrows(state, player, 1)):
         hit_count = _get_best_hit_count(
             state,
             player,
@@ -1376,7 +1385,8 @@ def _build_attack_plans_for_damage_classes(
         if hit_count is not None:
             add_plan(ResourceCosts(arrows=hit_count), hit_count)
 
-    if item_allowed("Silver Bow") and _has_silver_arrow_attack(state, player) and can_shoot_arrows(state, player, 1):
+    if (silvers_allowed and item_allowed("Silver Bow") and _has_silver_arrow_attack(state, player)
+            and can_shoot_arrows(state, player, 1)):
         hit_count = _get_best_hit_count(
             state,
             player,
@@ -1518,6 +1528,7 @@ def _build_single_hit_plans_for_damage_classes(
 
     if (
         item_allowed("Silver Bow")
+        and _can_use_silvers_on_target(state, player, medallion_exception_sprite_ids)
         and _has_silver_arrow_attack(state, player)
         and can_shoot_arrows(state, player, 1)
         and 9 in allowed_damage_classes
@@ -1602,6 +1613,7 @@ def _build_fixed_hit_plans_for_damage_classes(
 
     if (
         item_allowed("Silver Bow")
+        and _can_use_silvers_on_target(state, player, medallion_exception_sprite_ids)
         and _has_silver_arrow_attack(state, player)
         and can_shoot_arrows(state, player, 1)
         and 9 in allowed_damage_classes

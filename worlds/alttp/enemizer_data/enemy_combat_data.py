@@ -310,6 +310,7 @@ class EnemyCombatModel:
     sprite_damage_subclasses: tuple[tuple[int, ...], ...]
     enemy_health_table: bytes
     gt_only_boss_special_allowed_sprite_ids: frozenset[int] = field(default_factory=frozenset)
+    ganon_only_silvers: bool = False
 
 
 DAMAGE_SOURCES: tuple[DamageSource, ...] = (
@@ -576,6 +577,7 @@ def with_killable_thief_combat_model(
         sprite_damage_subclasses=tuple(sprite_damage_subclasses),
         enemy_health_table=bytes(enemy_health_table),
         gt_only_boss_special_allowed_sprite_ids=combat_model.gt_only_boss_special_allowed_sprite_ids,
+        ganon_only_silvers=combat_model.ganon_only_silvers,
     )
 
 
@@ -589,6 +591,7 @@ def build_randomized_damage_class_combat_model(
     item_pool_key: str = "normal",
     available_damage_classes: frozenset[int] | None = None,
     allow_silverless_ganon: bool = False,
+    ganon_only_silvers: bool = False,
     hammer_available_for_freeze: bool = False,
     swordless: bool = False,
     allow_swordless_medallion_damage: bool = False,
@@ -605,6 +608,7 @@ def build_randomized_damage_class_combat_model(
         sprite_damage_subclasses=combat_model.sprite_damage_subclasses,
         enemy_health_table=combat_model.enemy_health_table,
         gt_only_boss_special_allowed_sprite_ids=gt_only_boss_special_allowed_sprite_ids,
+        ganon_only_silvers=ganon_only_silvers,
     )
     if killable_thieves:
         combat_model = with_killable_thief_combat_model(combat_model)
@@ -1135,7 +1139,7 @@ def _build_damage_class_permutation_constraints(
             continue
 
         candidate_damage_classes = _filter_available_logic_damage_classes(
-            get_progression_kill_damage_classes(sprite_id),
+            _filter_restricted_silvers(sprite_id, get_progression_kill_damage_classes(sprite_id), combat_model),
             available_damage_classes,
         )
         candidate_damage_classes = _filter_swordless_medallion_damage_classes(
@@ -1169,7 +1173,7 @@ def _build_damage_class_permutation_constraints(
 
         for required_damage_classes in _get_required_logic_kill_damage_class_groups(sprite_id, swordless):
             required_damage_classes = _filter_available_logic_damage_classes(
-                required_damage_classes,
+                _filter_restricted_silvers(sprite_id, required_damage_classes, combat_model),
                 available_damage_classes,
                 fallback_to_original=False,
             )
@@ -1441,7 +1445,7 @@ def _row_compatible_for_sprite_logic(
 
     guarantee_attacks = None if sprite_id in BOSS_DAMAGE_CLASS_RANDOMIZER_SPRITE_IDS else max_attacks
     candidate_damage_classes = _filter_available_logic_damage_classes(
-        get_progression_kill_damage_classes(sprite_id),
+        _filter_restricted_silvers(sprite_id, get_progression_kill_damage_classes(sprite_id), combat_model),
         available_damage_classes,
     )
     candidate_damage_classes = _filter_swordless_medallion_damage_classes(
@@ -1499,7 +1503,7 @@ def _row_compatible_for_sprite_logic(
     )
     for required_damage_classes in required_logic_groups:
         required_damage_classes = _filter_available_logic_damage_classes(
-            required_damage_classes,
+            _filter_restricted_silvers(sprite_id, required_damage_classes, combat_model),
             available_damage_classes,
             fallback_to_original=False,
         )
@@ -1607,6 +1611,13 @@ def _get_required_logic_kill_damage_class_groups(sprite_id: int, swordless: bool
     if swordless and sprite_id == GANON_D7_SPRITE_ID:
         return (GANON_D7_SWORDLESS_LOGIC_DAMAGE_CLASSES,)
     return BOSS_REQUIRED_LOGIC_KILL_DAMAGE_CLASS_GROUPS.get(sprite_id, tuple())
+
+
+def _filter_restricted_silvers(sprite_id: int, classes: tuple[int, ...],
+                              combat_model: EnemyCombatModel) -> tuple[int, ...]:
+    if combat_model.ganon_only_silvers and sprite_id not in {GANON_D6_SPRITE_ID, GANON_D7_SPRITE_ID}:
+        return tuple(damage_class for damage_class in classes if damage_class != SILVER_ARROW_DAMAGE_CLASS)
+    return classes
 
 
 def _filter_available_logic_damage_classes(
@@ -2004,6 +2015,7 @@ def _build_nightmare_sprite_damage_effects(
         swordless,
         allow_swordless_medallion_damage=allow_swordless_medallion_damage,
     )
+    progression_damage_classes = _filter_restricted_silvers(sprite_id, progression_damage_classes, combat_model)
 
     candidate_damage_classes = tuple(
         damage_class
@@ -2271,6 +2283,7 @@ def _encode_sprite_damage_effects(
         sprite_damage_subclasses=sprite_damage_subclasses,
         enemy_health_table=combat_model.enemy_health_table,
         gt_only_boss_special_allowed_sprite_ids=combat_model.gt_only_boss_special_allowed_sprite_ids,
+        ganon_only_silvers=combat_model.ganon_only_silvers,
     )
 
 
