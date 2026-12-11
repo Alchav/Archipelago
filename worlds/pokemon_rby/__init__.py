@@ -352,6 +352,13 @@ class PokemonRBYWorld(World):
 
     def generate_basic(self):
         verify_hm_moves(self.multiworld, self, self.player)
+        # Restore only after region generation so this cannot change the
+        # entrance shuffle's reconstruction decisions.
+        if self.ut:
+            if hasattr(self, "elite_four_pokedex_total"):
+                self.options.elite_four_pokedex_condition.total = self.elite_four_pokedex_total
+            else:
+                self.calculate_elite_four_pokedex_total()
         # TrackerCore regeneration stops at generate_basic. When slot data is available, use the exact set of
         # addressless Pokemon locations that remained progression after stage_post_fill in the real generated world.
         if self.ut and hasattr(self, "progression_pokemon_locations"):
@@ -431,6 +438,9 @@ class PokemonRBYWorld(World):
 
         self.local_locs = locs
 
+        self.calculate_elite_four_pokedex_total()
+
+    def calculate_elite_four_pokedex_total(self):
         all_state = self.multiworld.get_all_state(False, True, False)
 
         reachable_mons = set()
@@ -727,6 +737,7 @@ class PokemonRBYWorld(World):
             "poison_trap_weight", "fire_trap_weight", "paralyze_trap_weight", "sleep_trap_weight", "ice_trap_weight"
         )
         ret |= {
+            "elite_four_pokedex_total": self.options.elite_four_pokedex_condition.total,
             "free_fly_map": self.fly_map_code,
             "town_map_fly_map": self.town_map_fly_map_code,
             "extra_badges": self.extra_badges,
