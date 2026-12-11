@@ -2402,7 +2402,7 @@ def connect_mapped_door_shuffle_region_groups(world, region_groups, shuffleable_
                 candidates = available_by_size[count_shuffleable_warps(slot)].copy()
                 world.random.shuffle(candidates)
                 candidates.sort(key=lambda group: (
-                    not group_has_frontier_event(group), not group_has_relevant_event(group), group is not slot))
+                    not group_has_frontier_event(group), not group_has_relevant_event(group)))
                 for group in candidates:
                     saved = snapshot()
                     assign_replacement_group(slot, group)

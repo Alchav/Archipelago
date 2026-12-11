@@ -403,6 +403,14 @@ class TestMappedDoorShuffleRegionGroups(unittest.TestCase):
                 second = setup_multiworld(PokemonYellowWorld, seed=0, options=options)
                 self.assertEqual(layout(first), layout(second))
 
+    def test_mapped_does_not_prefer_original_rooms(self) -> None:
+        multiworld = setup_multiworld(
+            PokemonYellowWorld, seed=0,
+            options={"door_shuffle": "mapped", "accessibility": "full"},
+        )
+        placements = multiworld.worlds[self.player].mapped_door_shuffle_spoiler
+        self.assertGreater(sum(position != room for position, room in placements), len(placements) // 2)
+
     def test_sealed_required_room_is_rejected_before_search(self) -> None:
         from ..regions import DoorShuffleException, connect_mapped_door_shuffle_region_groups
         gym = self.multiworld.get_region("Pewter Gym", self.player)
