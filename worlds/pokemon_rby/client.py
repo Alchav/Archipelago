@@ -125,7 +125,7 @@ WRAM_TABLES = {
 
 class PokemonRBYClient(BizHawkClient):
     system = ("GB", "GBC", "SGB")
-    patch_suffix = (".apred", ".apblue", ".apyellow")
+    patch_suffix = (".aprbyred", ".aprbyblue", ".aprbyyellow")
     game = "Pokemon RBY"
 
     def __init__(self):

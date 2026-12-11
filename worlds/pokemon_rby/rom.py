@@ -33,7 +33,7 @@ def resolve_rom_addresses(world, address, offset=0):
 class PokemonRedProcedurePatch(APProcedurePatch, APTokenMixin):
     game = "Pokemon Red"
     hash = "3d45c1ee9abd5738df46d2bdda8b57dc"
-    patch_file_ending = ".apred"
+    patch_file_ending = ".aprbyred"
     result_file_ending = ".gb"
 
     procedure = [
@@ -53,7 +53,7 @@ class PokemonRedProcedurePatch(APProcedurePatch, APTokenMixin):
 class PokemonBlueProcedurePatch(APProcedurePatch, APTokenMixin):
     game = "Pokemon Blue"
     hash = "50927e843568814f7ed45ec4f944bd8b"
-    patch_file_ending = ".apblue"
+    patch_file_ending = ".aprbyblue"
     result_file_ending = ".gb"
 
     procedure = [
@@ -73,7 +73,7 @@ class PokemonBlueProcedurePatch(APProcedurePatch, APTokenMixin):
 class PokemonYellowProcedurePatch(APProcedurePatch, APTokenMixin):
     game = "Pokemon Yellow"
     hash = "d9290db87b1f0a23b89f99ee4469e34b"
-    patch_file_ending = ".apyellow"
+    patch_file_ending = ".aprbyyellow"
     result_file_ending = ".gbc"
 
     procedure = [
