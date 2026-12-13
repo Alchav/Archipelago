@@ -291,29 +291,26 @@ class TestMappedDoorShuffleRegionGroups(unittest.TestCase):
         self.assertEqual(sorted(group_names), sorted(set(group_names)))
 
     def test_mapped_places_dead_end_slots_with_dead_end_groups(self) -> None:
-        multiworld = setup_multiworld(
-            PokemonRedWorld,
-            seed=0,
-            options={"door_shuffle": "mapped", "accessibility": "full"},
-        )
+        from unittest.mock import patch
+        from ..regions import connect_mapped_door_shuffle_region_groups
 
-        all_warps = [
-            entrance for region in multiworld.get_regions(self.player)
-            for entrance in region.exits
-            if isinstance(entrance, PokemonRBWarp)
-        ]
-        interior_warps = [
-            warp for warp in all_warps
-            if not outdoor_map(warp.parent_region.name)
-        ]
-        region_groups = discover_mapped_region_groups(
-            multiworld, self.player, interior_warps, blocked_warps=all_warps,
-            include_outdoor_regions=False)
+        with patch("worlds.pokemon_rby.regions.connect_mapped_door_shuffle_region_groups",
+                   wraps=connect_mapped_door_shuffle_region_groups) as shuffle_groups:
+            multiworld = setup_multiworld(
+                PokemonRedWorld,
+                seed=0,
+                options={"door_shuffle": "mapped", "accessibility": "full"},
+            )
 
-        nickname_destination = multiworld.get_entrance(
-            "Viridian City to Viridian Nickname House", self.player).connected_region.name
-        nickname_group = self.find_group_containing(region_groups, nickname_destination)
-        self.assertEqual(1, len(nickname_group["warps"]))
+        region_groups = {group["name"]: group for group in shuffle_groups.call_args.args[1]}
+        placements = dict(multiworld.worlds[self.player].mapped_door_shuffle_spoiler)
+        slot = "Viridian Nickname House"
+        replacement = region_groups[placements[slot]]
+        self.assertEqual(1, len(region_groups[slot]["warps"]))
+        warp, = replacement["warps"]
+        entrance = multiworld.get_entrance("Viridian City to Viridian Nickname House", self.player)
+        self.assertIs(entrance.connected_region, warp.parent_region)
+        self.assertEqual(entrance.target, warp.warp_id)
 
     def test_yellow_mapped_with_generated_rock_tunnel(self) -> None:
         from ..regions import validate_mapped_door_shuffle_accessibility

@@ -3227,7 +3227,7 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
             ]
         if world.options.robbed_house_officer:
             relevant_events.append("Help Bill")
-        if world.options.tea:
+        if not world.options.tea:
             relevant_events.append("Vending Machine Drinks")
         if world.options.route_3_condition == "defeat_brock":
             relevant_events.append("Defeat Brock")
