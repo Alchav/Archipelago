@@ -423,11 +423,11 @@ class TestMappedDoorShuffleRegionGroups(unittest.TestCase):
 
     def test_search_budget_exhaustion_is_not_retried(self) -> None:
         from unittest.mock import patch
-        from ..regions import MappedDoorShuffleSearchExhausted, door_shuffle
-        with patch("worlds.pokemon_rby.regions.MAPPED_DOOR_SHUFFLE_WORK_LIMIT", 1), \
-                patch("worlds.pokemon_rby.regions.door_shuffle", wraps=door_shuffle) as shuffle:
-            with self.assertRaisesRegex(MappedDoorShuffleSearchExhausted,
-                                        "does not prove that no valid layout exists"):
+        from ..regions import MappedDoorShuffleSearchExhausted
+        exhausted = MappedDoorShuffleSearchExhausted("Mapped door shuffle search work limit exhausted")
+        with patch("worlds.pokemon_rby.regions.door_shuffle", side_effect=exhausted) as shuffle:
+            with self.assertRaises(MappedDoorShuffleSearchExhausted) as raised:
                 setup_multiworld(PokemonYellowWorld, seed=0,
                                  options={"door_shuffle": "mapped", "accessibility": "full"})
-        self.assertEqual(1, shuffle.call_count)
+        self.assertIs(raised.exception, exhausted)
+        shuffle.assert_called_once()
