@@ -356,8 +356,6 @@ class AllPokemonSeen(Toggle):
 class DexSanity(NamedRange):
     """Adds location checks for Pokemon flagged "owned" on your Pokedex. You may specify the exact number of Dexsanity
     checks to add, and they will be distributed to Pokemon randomly.
-    If Accessibility is set to Full, Dexsanity checks for Pokemon that are not logically reachable will be removed,
-    so the number could be lower than you specified.
     If Pokedex is required, the Dexsanity checks for Pokemon you acquired before acquiring the Pokedex can be found by
     talking to Professor Oak or evaluating the Pokedex via Oak's PC."""
     display_name = "Dexsanity"
