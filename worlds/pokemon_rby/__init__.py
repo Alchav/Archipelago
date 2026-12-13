@@ -740,6 +740,8 @@ class PokemonRBYWorld(World):
         )
         ret |= {
             "elite_four_pokedex_total": self.options.elite_four_pokedex_condition.total,
+            "elite_four_key_items_total": self.options.elite_four_key_items_condition.total,
+            "cerulean_cave_key_items_total": self.options.cerulean_cave_key_items_condition.total,
             "free_fly_map": self.fly_map_code,
             "town_map_fly_map": self.town_map_fly_map_code,
             "extra_badges": self.extra_badges,
