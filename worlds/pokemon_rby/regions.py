@@ -310,7 +310,8 @@ entrance_only = [
     "Route 4-W to Mt Moon 1F", "Saffron City-G to Saffron Gym-S", "Saffron City-Copycat to Saffron Copycat's House 1F",
     "Saffron City-Pidgey to Saffron Pidgey House", "Celadon Game Corner-Hidden Stairs to Rocket Hideout B1F",
     "Cinnabar Island-M to Pokemon Mansion 1F", "Mt Moon B2F to Mt Moon B1F-W", "Silph Co 7F-NW to Silph Co 11F-W",
-    "Viridian City-G", "Cerulean City-Cave to Cerulean Cave 1F-SE", "Cerulean City-T to Cerulean Trashed House",
+    "Viridian City-G to Viridian Gym", "Cerulean City-Cave to Cerulean Cave 1F-SE",
+    "Cerulean City-T to Cerulean Trashed House",
     "Route 10-P to Power Plant", "S.S. Anne 2F to S.S. Anne Captain's Room", "Pewter City-M to Pewter Museum 1F-E",
     "Pokemon Mansion 1F-SE to Cinnabar Island-M", "Cinnabar Island-G to Cinnabar Gym",
     "Saffron City-Silph to Silph Co 1F",
@@ -359,7 +360,7 @@ safe_rooms = ["Rival's House to Pallet Town",
               'Vermilion Old Rod House to Vermilion City', 'Daycare to Route 5',
               'Route 12 Super Rod House to Route 12-S', 'Vermilion Pokemon Fan Club to Vermilion City',
               "Fuchsia Bill's Grandpa's House to Fuchsia City", "Fuchsia Warden's House to Fuchsia City",
-              'Fuchsia Meeting Room to Fuchsia City', "Summer Beach House"]
+              'Fuchsia Meeting Room to Fuchsia City', 'Summer Beach House to Route 19-N']
 
 insanity_safe_rooms = [
     'Cinnabar Lab Trade Room to Cinnabar Lab',
