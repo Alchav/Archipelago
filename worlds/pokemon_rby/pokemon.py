@@ -149,8 +149,6 @@ def process_pokemon_data(self):
     learnsets = deepcopy(self.pokemon_learnsets)
     tms_hms = self.local_tms + poke_data.hm_moves
 
-    compat_hms = set()
-
     for mon, mon_data in local_poke_data.items():
         if self.options.randomize_pokemon_stats == "shuffle":
             stats = [mon_data["hp"], mon_data["atk"], mon_data["def"], mon_data["spd"], mon_data["spc"]]
@@ -275,10 +273,7 @@ def process_pokemon_data(self):
                 if roll_move in poke_data.hm_moves:
                     if self.options.hm_same_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
-                    r = self.random.randint(1, 100) <= self.options.hm_same_type_compatibility.value
-                    if r and mon not in poke_data.legendary_pokemon:
-                        compat_hms.add(roll_move)
-                    return r
+                    return self.random.randint(1, 100) <= self.options.hm_same_type_compatibility.value
                 else:
                     if self.options.tm_same_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
@@ -287,10 +282,7 @@ def process_pokemon_data(self):
                 if roll_move in poke_data.hm_moves:
                     if self.options.hm_normal_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
-                    r = self.random.randint(1, 100) <= self.options.hm_normal_type_compatibility.value
-                    if r and mon not in poke_data.legendary_pokemon:
-                        compat_hms.add(roll_move)
-                    return r
+                    return self.random.randint(1, 100) <= self.options.hm_normal_type_compatibility.value
                 else:
                     if self.options.tm_normal_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
@@ -299,10 +291,7 @@ def process_pokemon_data(self):
                 if roll_move in poke_data.hm_moves:
                     if self.options.hm_other_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
-                    r = self.random.randint(1, 100) <= self.options.hm_other_type_compatibility.value
-                    if r and mon not in poke_data.legendary_pokemon:
-                        compat_hms.add(roll_move)
-                    return r
+                    return self.random.randint(1, 100) <= self.options.hm_other_type_compatibility.value
                 else:
                     if self.options.tm_other_type_compatibility.value == -1:
                         return mon_data["tms"][int(flag / 8)] & 1 << (flag % 8)
@@ -348,11 +337,13 @@ def process_pokemon_data(self):
     # door shuffle purposes, but if no Pokémon can learn it, that connection would just be out of logic and it would
     # ensure connections to those towns.
 
+    nonlegendary_mons = [mon for mon in local_poke_data if mon not in poke_data.legendary_pokemon]
     for hm_move in hm_verify:
-        if hm_move not in compat_hms:
-            mon = self.random.choice([mon for mon in local_poke_data if mon not in poke_data.legendary_pokemon])
-            flag = tms_hms.index(hm_move)
-            local_poke_data[mon]["tms"][int(flag / 8)] |= 1 << (flag % 8)
+        byte, bit = divmod(tms_hms.index(hm_move), 8)
+        mask = 1 << bit
+        if not any(local_poke_data[mon]["tms"][byte] & mask for mon in nonlegendary_mons):
+            mon = self.random.choice(nonlegendary_mons)
+            local_poke_data[mon]["tms"][byte] |= mask
 
     self.local_poke_data = local_poke_data
     self.learnsets = learnsets
