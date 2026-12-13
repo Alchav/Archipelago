@@ -22,6 +22,7 @@ rb_super_rod_fishing_access = {
 # Yellow only needs fishing regions for maps with more than one way to reach a fishable shore.
 yellow_super_rod_fishing_access = {
     "Cerulean City Fishing": ("Cerulean City-Water", "Cerulean City-Cave"),
+    "Vermilion City Fishing": ("Vermilion City", "Vermilion City-G", "Vermilion City-Dock"),
     "Route 10 Fishing": ("Route 10-N", "Route 10-C"),
     "Route 12 Fishing": ("Route 12-L", "Route 12-N", "Route 12-S"),
     "Route 13 Fishing": ("Route 13", "Route 13-E"),
