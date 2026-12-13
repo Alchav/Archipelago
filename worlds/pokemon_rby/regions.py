@@ -3394,10 +3394,9 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
             world.mapped_door_shuffle_spoiler.sort()
 
         if world.options.door_shuffle in interior_style_fill_modes:
-            for pair in loop_out_interiors:
-                pair[1].connected_region = pair[0].connected_region
-                pair[1].parent_region.entrances.append(pair[0])
-                pair[1].target = pair[0].target
+            for main_exit, loop_out in loop_out_interiors:
+                Entrance.connect(loop_out, main_exit.connected_region)
+                loop_out.target = main_exit.target
 
         if world.options.door_shuffle in mapped_region_group_modes:
             validate_mapped_door_shuffle_accessibility(multiworld, player)
