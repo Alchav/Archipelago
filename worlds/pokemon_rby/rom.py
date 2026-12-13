@@ -183,7 +183,7 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
             while not a and i in [1, 2]:
                 i = random.randint(0, random.choice([9, 99]))
             return encode_text(f"POLIWAG evolves {i}<LINE>times?<DONE>")
-        elif q == 6:
+        elif q == 7:
             q2 = random.randint(0, 2)
             if q2 == 0:
                 entity = "Motor Carrier"
@@ -214,27 +214,27 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
                     country = random.choice(["The U.K.", "Pakistan", "India", "Japan", "Australia",
                                              "New Zealand", "Thailand"])
                 return encode_text(f"As of 2020,<LINE>drivers in<CONT>{country}<CONT>drive on the<CONT>right side of<CONT>the road?<DONE>")
-        elif q == 7:
+        elif q == 8:
             mon = random.choice(list(poke_data.evolution_levels.keys()))
             level = poke_data.evolution_levels[mon]
             if not a:
                 level += random.choice(range(1, 6)) * random.choice((-1, 1))
             return encode_text(f"{mon} evolves<LINE>at level {level}?<DONE>")
-        elif q == 8:
+        elif q == 9:
             move = random.choice(list(world.local_move_data.keys()))
             actual_type = world.local_move_data[move]["type"]
             question_type = actual_type
             while question_type == actual_type and not a:
                 question_type = random.choice(list(poke_data.type_ids.keys()))
             return encode_text(f"{move} is<LINE>{question_type} type?<DONE>")
-        elif q == 9:
+        elif q == 10:
             mon = random.choice(list(poke_data.pokemon_data.keys()))
             actual_type = world.local_poke_data[mon][random.choice(("type1", "type2"))]
             question_type = actual_type
             while question_type in [world.local_poke_data[mon]["type1"], world.local_poke_data[mon]["type2"]] and not a:
                 question_type = random.choice(list(poke_data.type_ids.keys()))
             return encode_text(f"{mon} is<LINE>{question_type} type?<DONE>")
-        elif q == 10:
+        elif q == 11:
             equation = ""
             while "*" not in equation:
                 equation = f"{random.randint(0, 9)} {random.choice(['+', '-', '*'])} {random.randint(0, 9)} {random.choice(['+', '-', '*'])} {random.randint(0, 9)} {random.choice(['+', '-', '*'])} {random.randint(0, 9)}"
@@ -251,7 +251,7 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
                     question_result += random.choice(range(1, 6)) * random.choice((-1, 1))
 
             return encode_text(f"{equation}<LINE>= {question_result}?<DONE>")
-        elif q == 11:
+        elif q == 12:
             route = random.choice((12, 16))
             actual_mon = world.multiworld.get_location(f"Route {route} - Sleeping Pokemon",
                                                        world.player).item.name.split("Static ")[1]
@@ -259,7 +259,7 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
             while question_mon == actual_mon and not a:
                 question_mon = random.choice(list(poke_data.pokemon_data.keys()))
             return encode_text(f"{question_mon} was<LINE>sleeping on route<CONT>{route}?<DONE>")
-        elif q == 12:
+        elif q == 13:
             type1 = random.choice(list(poke_data.type_ids.keys()))
             type2 = random.choice(list(poke_data.type_ids.keys()))
             eff_msgs = ["super effective<CONT>", "no ", "not very<CONT>effective<CONT>", "normal "]
@@ -280,13 +280,13 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
                 eff_msgs.remove(eff)
                 eff = random.choice(eff_msgs)
             return encode_text(f"{type1} deals<LINE>{eff}damage to<CONT>{type2} type?<DONE>")
-        elif q == 13:
+        elif q == 14:
             fossil_level = world.multiworld.get_location("Fossil Level - Trainer Parties",
                                                          world.player).party_data[0]["level"]
             if not a:
                 fossil_level += random.choice((-5, 5))
             return encode_text(f"Fossil #MON<LINE>revive at level<CONT>{fossil_level}?<DONE>")
-        elif q == 14:
+        elif q == 15:
             if a:
                 fodmap = random.choice(["garlic", "onion", "milk", "watermelon", "cherries", "wheat", "barley",
                                         "pistachios", "cashews", "kidney beans", "apples", "honey"])
@@ -295,28 +295,9 @@ def write_quizzes(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWorl
                                         "eggs", "beef", "chicken", "oat", "rice", "maple syrup", "peanuts"])
             are_is = "are" if fodmap[-1] == "s" else "is"
             return encode_text(f"According to<LINE>Monash Uni.,<CONT>{fodmap} {are_is}<CONT>considered high<CONT>in FODMAPs?<DONE>")
-        elif q == 15:
-            starters = [" ".join(world.multiworld.get_location(
-                f"Oak's Lab - Starter {i}", world.player).item.name.split(" ")[1:]) for i in range(1, 4)]
-            mon = random.choice(starters)
-            nots = random.choice(range(8, 16, 2))
-            if random.randint(0, 1):
-                while mon in starters:
-                    mon = random.choice(list(poke_data.pokemon_data.keys()))
-                    if a:
-                        nots += 1
-            elif not a:
-                nots += 1
-            text = f"{mon} was<LINE>"
-            while nots > 0:
-                i = random.randint(1, min(4, nots))
-                text += ("not " * i) + "<CONT>"
-                nots -= i
-            text += "a starter choice?<DONE>"
-            return encode_text(text)
+
     answers = [random.randint(0, 1) for _ in range(6)]
-    # No starter Pokemon questions for Yellow
-    questions = random.sample((range(0, 15 if world.game == "Pokemon Yellow" else 16)), 6)
+    questions = random.sample(range(16), 6)
     question_texts: list[bytearray] = []
     for i, question in enumerate(questions):
         question_texts.append(get_quiz(question, answers[i]))
