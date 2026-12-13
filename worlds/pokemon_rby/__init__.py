@@ -418,9 +418,9 @@ class PokemonRBYWorld(World):
             for loc in locs:
                 add_item_rule(loc, rule)
 
-        for mon in ([" ".join(self.multiworld.get_location(
+        for mon in (([" ".join(self.multiworld.get_location(
                 f"Oak's Lab - Starter {i}", self.player).item.name.split(" ")[1:]) for i in range(1, 4)]
-                if self.game != "Pokemon Yellow" else []
+                if self.game != "Pokemon Yellow" else [])
                 + [" ".join(self.multiworld.get_location(
                 f"Saffron Fighting Dojo - Gift {i}", self.player).item.name.split(" ")[1:]) for i in range(1, 3)]
                 + ["Vaporeon", "Jolteon", "Flareon"]):
