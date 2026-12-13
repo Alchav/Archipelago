@@ -140,9 +140,9 @@ def encode_text(text: str, length: int=0, whitespace=False, force=False, safety=
             spec_char += char
         else:
             try:
-                encoded_text.append(char_map[char])
                 if char in unsafe_chars and safety:
                     raise KeyError(f"Disallowed Pokemon text character '{char}'")
+                encoded_text.append(char_map[char])
             except KeyError:
                 if force:
                     encoded_text.append(char_map[" "])
