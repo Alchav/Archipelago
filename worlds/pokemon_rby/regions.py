@@ -2998,6 +2998,10 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
         while placed_connecting_interior_dungeons[0] in unsafe_connecting_interior_dungeons:
             world.random.shuffle(placed_connecting_interior_dungeons)
         connect_connecting_interiors(placed_connecting_interior_dungeons, interior_dungeon_entrances)
+        dungeon_at_entrance = {
+            entrance_pair[0]: dungeon
+            for entrance_pair, dungeon in zip(interior_dungeon_entrances, placed_connecting_interior_dungeons)
+        }
 
         interiors = connecting_interiors.copy()
         world.random.shuffle(interiors)
@@ -3040,8 +3044,10 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
                 return False
 
             # Route 3 condition is boulder badge but Mt Moon entrance leads to safe dungeons or Rock Tunnel
-            if world.options.route_3_condition == "boulder_badge" and placed_connecting_interior_dungeons[2] not \
-                    in (unsafe_connecting_interior_dungeons[0], unsafe_connecting_interior_dungeons[2]):
+            mt_moon_dungeon = dungeon_at_entrance["Route 4-W to Mt Moon 1F"]
+            if (world.options.route_3_condition == "boulder_badge"
+                    and mt_moon_dungeon not in (unsafe_connecting_interior_dungeons[0],
+                                                unsafe_connecting_interior_dungeons[2])):
                 return False
 
             # Route 3 condition is Defeat Brock and he is in Pewter City, or any other condition besides Boulder Badge.
@@ -3049,15 +3055,15 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
             # it requires two badges
             if (((world.options.route_3_condition == "defeat_brock" and gyms[0] == placed_gyms[0])
                     or world.options.route_3_condition not in ("defeat_brock", "boulder_badge"))
-                    and placed_connecting_interior_dungeons[2] != unsafe_connecting_interior_dungeons[0]):
+                    and mt_moon_dungeon != unsafe_connecting_interior_dungeons[0]):
                 return False
 
             # If dungeon at Diglett's Cave does not require a badge, we can get Cut access and make it through
-            if placed_connecting_interior_dungeons[1] in safe_connecting_interior_dungeons:
+            if dungeon_at_entrance["Route 2-NE to Diglett's Cave Route 2"] in safe_connecting_interior_dungeons:
                 return False
 
             # If dungeon at Seafoam Islands does not require a badge, we can get Surf access and make it through
-            if placed_connecting_interior_dungeons[3] in safe_connecting_interior_dungeons:
+            if dungeon_at_entrance["Route 20-IE to Seafoam Islands 1F"] in safe_connecting_interior_dungeons:
                 return False
 
             # No apparent way to proceed, reshuffle
@@ -3066,11 +3072,12 @@ def door_shuffle(world, multiworld, player, badges, badge_locs):
         # Also check for a very specific situation where Brock or vending machines are needed to access
         # Cerulean City, but they are placed in Cerulean City
         def cerulean_city_problem():
+            rock_tunnel_dungeon = dungeon_at_entrance["Route 10-N to Rock Tunnel 1F-NE 1"]
             if (gyms[0] == placed_gyms[1]  # Pewter Gym in Cerulean City
                     and interiors[0] in connecting_interiors[13:17]  # Saffron Gate at Underground Path North South
                     and interiors[13] in connecting_interiors[13:17]  # Saffron Gate at Route 5 Saffron Gate
-                    and multi_purpose_dungeons[0] == placed_connecting_interior_dungeons[4]  # Pokémon Mansion at Rock Tunnel, which is
-                    and (not world.options.tea)                                         # not traversable backwards
+                    and multi_purpose_dungeons[0] == rock_tunnel_dungeon  # Mansion is not traversable backwards
+                    and (not world.options.tea)
                     and world.options.route_3_condition == "defeat_brock"
                     and world.fly_map != "Cerulean City"
                     and world.town_map_fly_map != "Cerulean City"):
