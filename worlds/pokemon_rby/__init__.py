@@ -13,7 +13,8 @@ from worlds.AutoWorld import World, WebWorld
 from worlds.generic.Rules import add_item_rule
 from .items import item_table, item_groups
 from .locations import (PokemonRedLocation, PokemonBlueLocation, PokemonYellowLocation, build_location_data,
-                        build_location_name_to_id, location_data_blue, location_data_red, location_data_yellow)
+                        build_location_name_to_id, location_data_blue, location_data_red, location_data_yellow,
+                        trainersanity)
 from .regions import create_regions
 from .options import PokemonRBOptions, PokemonYellowOptions
 from .rom_addresses import rom_addresses_rb, rom_addresses_yellow
@@ -302,9 +303,10 @@ class PokemonRBYWorld(World):
         ]
         self.random.shuffle(self.dexsanity_table)
 
+        trainer_count = sum(location.inclusion is trainersanity for location in self.location_data)
         self.trainersanity_table = [
             *(True for _ in range(trainersanity_count)),
-            *(False for _ in range(317 - trainersanity_count))
+            *(False for _ in range(trainer_count - trainersanity_count))
         ]
         self.random.shuffle(self.trainersanity_table)
 
