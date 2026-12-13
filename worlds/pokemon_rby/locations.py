@@ -2514,7 +2514,7 @@ LocationData("Celadon Prize Corner", "Pokemon Prize - 5", 'Dratini', ['Prize_Mon
 
 
 location_data_yellow = location_data_common + [
-LocationData("Silph Co 11F-C", "Jessie and James", None, 'Trainersanity_EVENT_BEAT_SILPH_CO_11F_TRAINER_0_ITEM', EventFlag(46), inclusion=trainersanity),
+LocationData("Silph Co 11F-W", "Jessie and James", None, 'Trainersanity_EVENT_BEAT_SILPH_CO_11F_TRAINER_0_ITEM', EventFlag(46), inclusion=trainersanity),
 LocationData("Rocket Hideout B4F", "Jessie and James", None, 'Trainersanity_EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0_ITEM', EventFlag(91), inclusion=trainersanity),
 LocationData("Mt Moon B2F", "Jessie and James", None, 'Trainersanity_EVENT_BEAT_MT_MOON_3_TRAINER_0_ITEM', EventFlag(128), inclusion=trainersanity),
 LocationData("Pokemon Tower 7F", "Jessie and James", None, 'Trainersanity_EVENT_BEAT_POKEMONTOWER_7_TRAINER_0_ITEM', EventFlag(403), inclusion=trainersanity),
