@@ -678,9 +678,7 @@ def generate_output(world: "PokemonRedWorld | PokemonBlueWorld | PokemonYellowWo
     write_bytes(world.rom_addresses["Title_Seed"], encode_text(world.multiworld.seed_name[-20:], 20, True))
 
     slot_name = world.multiworld.player_name[world.player]
-    slot_name.replace("@", " ")
-    slot_name.replace("<", " ")
-    slot_name.replace(">", " ")
+    slot_name = slot_name.translate(str.maketrans("@<>", "   "))
     write_bytes(world.rom_addresses["Title_Slot_Name"], encode_text(slot_name, 16, True, True))
 
     if world.trainer_name == "choose_in_game":
