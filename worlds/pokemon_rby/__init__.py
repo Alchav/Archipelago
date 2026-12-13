@@ -695,7 +695,7 @@ class PokemonRBYWorld(World):
                     mon = self.multiworld.get_location(loc.name, self.player).item.name
                     if mon.startswith("Static "):
                         mon = " ".join(mon.split(" ")[1:])
-                    if "Wild" in loc.name or "Fishing" in loc.name or "Prize" in loc.name:
+                    if loc.is_super_rod_encounter or "Wild" in loc.name or "Fishing" in loc.name or "Prize" in loc.name:
                         encounter_label = loc.name.split(" -")[0]
                     elif "Surf" in loc.name:
                         encounter_label = f"{loc.name.split(' -')[0]} (Surf)"

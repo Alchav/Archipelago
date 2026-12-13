@@ -1,5 +1,39 @@
 # Entrance and warp-region data for Pokemon Red/Blue/Yellow.
 
+rb_super_rod_fishing_access = {
+    "Pallet/Viridian Fishing": ("Pallet Town", "Viridian City"),
+    "Route 22 Fishing": ("Route 22",),
+    "Route 24/25/Cerulean/Cerulean Gym Fishing": ("Route 24", "Route 25", "Cerulean City", "Cerulean Gym"),
+    "Route 6/11/Vermilion/Dock Fishing": ("Route 6", "Route 11", "Vermilion City", "Vermilion Dock"),
+    "Route 10/Celadon Fishing": ("Route 10-N", "Route 10-C", "Celadon City"),
+    "Safari Zone Fishing": (
+        "Safari Zone Center-NW", "Safari Zone Center-NE", "Safari Zone Center-S", "Safari Zone West", "Safari Zone West-NW", "Safari Zone East", "Safari Zone North",
+    ),
+    "Route 12/13/17/18 Fishing": ("Route 12-N", "Route 12-S", "Route 13", "Route 13-E", "Route 17", "Route 18-W"),
+    "Sea Routes/Cinnabar/Seafoam Fishing": (
+        "Route 21", "Cinnabar Island", "Route 20-IW", "Route 20-IE", "Route 19-N", "Seafoam Islands B3F", "Seafoam Islands B4F",
+    ),
+    "Route 23/Cerulean Cave Fishing": (
+        "Route 23-S", "Route 23-Grass", "Cerulean Cave 1F-SE", "Cerulean Cave 1F-SW", "Cerulean Cave B1F", "Cerulean Cave 1F-NE", "Cerulean Cave 1F-N",
+    ),
+    "Fuchsia Fishing": ("Fuchsia City",),
+}
+
+# Yellow only needs fishing regions for maps with more than one way to reach a fishable shore.
+yellow_super_rod_fishing_access = {
+    "Cerulean City Fishing": ("Cerulean City-Water", "Cerulean City-Cave"),
+    "Route 10 Fishing": ("Route 10-N", "Route 10-C"),
+    "Route 12 Fishing": ("Route 12-L", "Route 12-N", "Route 12-S"),
+    "Route 13 Fishing": ("Route 13", "Route 13-E"),
+    "Route 20 Fishing": ("Route 20-IW", "Route 20-IE"),
+    "Route 23 Fishing": ("Route 23-S", "Route 23-Grass"),
+    "Safari Zone Center Fishing": ("Safari Zone Center-NW", "Safari Zone Center-NE", "Safari Zone Center-S"),
+    "Safari Zone West Fishing": ("Safari Zone West", "Safari Zone West-NW"),
+    "Seafoam Islands B3F Fishing": ("Seafoam Islands B3F", "Seafoam Islands B3F-SE"),
+    "Cerulean Cave 1F Fishing": ("Cerulean Cave 1F-SE", "Cerulean Cave 1F-SW", "Cerulean Cave 1F-C"),
+}
+
+
 warp_data_common = {'Menu': [],
  'Evolution': [],
  'Old Rod Fishing': [],
@@ -874,16 +908,7 @@ warp_data_common = {'Menu': [],
                     'to': {'map': 'Mt Moon B1F-SE', 'id': 5}}],
  'Mt Moon B2F-Wild': [],
  'Victory Road 1F-Wild': [],
- 'Pallet/Viridian Fishing': [],
- 'Route 22 Fishing': [],
- 'Route 24/25/Cerulean/Cerulean Gym Fishing': [],
- 'Route 6/11/Vermilion/Dock Fishing': [],
- 'Route 10/Celadon Fishing': [],
- 'Safari Zone Fishing': [],
- 'Route 12/13/17/18 Fishing': [],
- 'Sea Routes/Cinnabar/Seafoam Fishing': [],
- 'Route 23/Cerulean Cave Fishing': [],
- 'Fuchsia Fishing': [],
+ **{region: [] for region in rb_super_rod_fishing_access},
  'Safari Zone West': [{'address': 'Warps_SafariZoneWest',
                        'id': (2, 3),
                        'to': {'map': 'Safari Zone North', 'id': (2, 3)}},
@@ -1796,7 +1821,10 @@ warp_data_rb = warp_data_common | {
  'Cerulean Cave 1F-Water': []}
 
 
-warp_data_yellow = warp_data_common | {'Cerulean City': [{'address': 'Warps_CeruleanCity',
+warp_data_yellow = {region: warps for region, warps in warp_data_common.items()
+                    if region not in rb_super_rod_fishing_access} | {
+    region: [] for region in yellow_super_rod_fishing_access
+} | {'Cerulean City': [{'address': 'Warps_CeruleanCity',
                     'id': 1,
                     'to': {'map': "Cerulean Melanie's House", 'id': (0, 1)}},
                    {'address': 'Warps_CeruleanCity',
