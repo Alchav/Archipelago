@@ -486,23 +486,20 @@ def process_pokemon_locations(self):
             candidate_locations = [self.multiworld.get_location(location.name, self.player) for location in candidate_locations]
             for location in candidate_locations:
                 zone = " - ".join(location.name.split(" - ")[:-1])
-                if self.options.catch_em_all == "all_pokemon" and self.options.area_1_to_1_mapping:
-                    if not [self.multiworld.get_location(l.name, self.player) for l in encounter_slots_master
-                            if (not l.name.startswith(zone)) and
-                               self.multiworld.get_location(l.name, self.player).item.name == location.item.name]:
+                replaced_mon = location.item.name
+                preserve_wild_encounter = (
+                    self.options.catch_em_all == "all_pokemon"
+                    or ((self.options.catch_em_all == "first_stage" or full_accessibility_first_stage)
+                        and replaced_mon in poke_data.first_stage_pokemon)
+                )
+                if preserve_wild_encounter:
+                    if placed_mons[replaced_mon] < 2:
                         continue
-                if (self.options.catch_em_all == "first_stage" or full_accessibility_first_stage) and self.options.area_1_to_1_mapping:
-                    if not [self.multiworld.get_location(l.name, self.player) for l in encounter_slots_master
-                            if (not l.name.startswith(zone)) and
-                               self.multiworld.get_location(l.name, self.player).item.name == location.item.name and l.name
-                            not in poke_data.evolves_from]:
+                    if self.options.area_1_to_1_mapping and not any(
+                            not l.name.startswith(zone)
+                            and self.multiworld.get_location(l.name, self.player).item.name == replaced_mon
+                            for l in encounter_slots_master):
                         continue
-
-                if placed_mons[location.item.name] < 2 and (
-                        (location.item.name in poke_data.first_stage_pokemon
-                         and (self.options.catch_em_all == "first_stage" or full_accessibility_first_stage))
-                        or self.options.catch_em_all == "all_pokemon"):
-                    continue
 
                 if self.options.area_1_to_1_mapping:
                     place_locations = [place_location for place_location in candidate_locations if
