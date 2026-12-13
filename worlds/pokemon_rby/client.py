@@ -296,14 +296,16 @@ class PokemonRBYClient(BizHawkClient):
             original_money = data["Money"]
             # Money is stored as binary-coded decimal.
             money = int(original_money.hex())
-            if self.banking_command > money:
-                logger.warning(f"You do not have ${self.banking_command} to deposit!")
-            elif (-self.banking_command * BANK_EXCHANGE_RATE) > (ctx.stored_data[f"EnergyLink{ctx.team}"] or 0):
+            # Withdrawals are negative; limit them to the space left in the wallet.
+            amount = max(self.banking_command, money - 999999)
+            if not amount:
+                logger.warning("Your wallet is full!")
+            elif amount > money:
+                logger.warning(f"You do not have ${amount} to deposit!")
+            elif (-amount * BANK_EXCHANGE_RATE) > (ctx.stored_data[f"EnergyLink{ctx.team}"] or 0):
                 logger.warning("Not enough money in the EnergyLink storage!")
             else:
-                if self.banking_command + money > 999999:
-                    self.banking_command = 999999 - money
-                money = str(money - self.banking_command).zfill(6)
+                money = str(money - amount).zfill(6)
                 money = [int(money[:2], 16), int(money[2:4], 16), int(money[4:], 16)]
                 money_address, _, money_domain = self.data_locations["Money"]
                 money_written = await guarded_write(
@@ -312,16 +314,15 @@ class PokemonRBYClient(BizHawkClient):
                     [(money_address, original_money, money_domain)],
                 )
                 if money_written:
-                    if self.banking_command >= 0:
-                        deposit = self.banking_command - int(self.banking_command / 4)
-                        tax = self.banking_command - deposit
-                        logger.info(f"Deposited ${deposit}, and charged a tax of ${tax}.")
-                        self.banking_command = deposit
+                    if amount > 0:
+                        tax = amount // 4
+                        amount -= tax
+                        logger.info(f"Deposited ${amount}, and charged a tax of ${tax}.")
                     else:
-                        logger.info(f"Withdrew ${-self.banking_command}.")
+                        logger.info(f"Withdrew ${-amount}.")
                     await ctx.send_msgs([{
                         "cmd": "Set", "key": f"EnergyLink{ctx.team}", "operations":
-                            [{"operation": "add", "value": self.banking_command * BANK_EXCHANGE_RATE},
+                            [{"operation": "add", "value": amount * BANK_EXCHANGE_RATE},
                              {"operation": "max", "value": 0}],
                     }])
             self.banking_command = None
