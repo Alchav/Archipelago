@@ -980,7 +980,8 @@ def create_regions(world):
     connect(multiworld, player, "Route 4-C", "Route 4-E", one_way=True)
     connect(multiworld, player, "Route 4-E", "Cerulean City")
     connect(multiworld, player, "Cerulean City", "Route 24")
-    connect(multiworld, player, "Cerulean City", "Cerulean City-T", lambda state: state.has("Help Bill", player))
+    connect(multiworld, player, "Cerulean City", "Cerulean City-T",
+            lambda state: not world.options.robbed_house_officer or state.has("Help Bill", player))
     connect(multiworld, player, "Cerulean City-Outskirts", "Cerulean City", one_way=True)
     connect(multiworld, player, "Cerulean City", "Cerulean City-Outskirts", lambda state: logic.can_cut(state, world, player), one_way=True)
     connect(multiworld, player, "Cerulean City-Outskirts", "Route 9", lambda state: logic.can_cut(state, world, player))
