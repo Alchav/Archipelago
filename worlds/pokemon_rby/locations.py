@@ -497,7 +497,7 @@ LocationData("Route 17", "Cue Ball 4", None, 'Trainersanity_EVENT_BEAT_ROUTE_17_
 LocationData("Route 17", "Biker 4", None, 'Trainersanity_EVENT_BEAT_ROUTE_17_TRAINER_8_ITEM', EventFlag(204), inclusion=trainersanity),
 LocationData("Route 17", "Cue Ball 5", None, 'Trainersanity_EVENT_BEAT_ROUTE_17_TRAINER_7_ITEM', EventFlag(205), inclusion=trainersanity),
 LocationData("Route 17", "Biker 5", None, 'Trainersanity_EVENT_BEAT_ROUTE_17_TRAINER_9_ITEM', EventFlag(203), inclusion=trainersanity),
-LocationData("Route 16-SW", "Biker", None, 'Trainersanity_EVENT_BEAT_ROUTE_16_TRAINER_0_ITEM', EventFlag(219), inclusion=trainersanity),
+LocationData("Route 16-SW", "Biker 1", None, 'Trainersanity_EVENT_BEAT_ROUTE_16_TRAINER_0_ITEM', EventFlag(219), inclusion=trainersanity),
 LocationData("Route 16-SW", "Cue Ball 1", None, 'Trainersanity_EVENT_BEAT_ROUTE_16_TRAINER_1_ITEM', EventFlag(218), inclusion=trainersanity),
 LocationData("Route 16-SW", "Cue Ball 2", None, 'Trainersanity_EVENT_BEAT_ROUTE_16_TRAINER_2_ITEM', EventFlag(217), inclusion=trainersanity),
 LocationData("Route 16-SW", "Biker 2", None, 'Trainersanity_EVENT_BEAT_ROUTE_16_TRAINER_3_ITEM', EventFlag(216), inclusion=trainersanity),
