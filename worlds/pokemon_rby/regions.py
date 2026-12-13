@@ -868,7 +868,7 @@ def create_regions(world):
 
                 if item.name in start_inventory and start_inventory[item.name] > 0 and \
                         location.original_item in item_groups["Unique"]:
-                    start_inventory[location.original_item] -= 1
+                    start_inventory[item.name] -= 1
                     item = world.create_filler()
 
                 if event:
