@@ -27,6 +27,7 @@ yellow_super_rod_fishing_access = {
     "Route 12 Fishing": ("Route 12-L", "Route 12-N", "Route 12-S"),
     "Route 13 Fishing": ("Route 13", "Route 13-E"),
     "Route 20 Fishing": ("Route 20-IW", "Route 20-IE"),
+    "Route 21 Fishing": ("Route 21", "Cinnabar Island"),
     "Route 23 Fishing": ("Route 23-S", "Route 23-Grass"),
     "Safari Zone Center Fishing": ("Safari Zone Center-NW", "Safari Zone Center-NE", "Safari Zone Center-S"),
     "Safari Zone West Fishing": ("Safari Zone West", "Safari Zone West-NW"),
