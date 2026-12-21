@@ -32,7 +32,7 @@ from . import poke_data
 from . import client
 
 
-class PokemonRedSettings(settings.Group):
+class PokemonRBYSettings(settings.Group):
     class RedRomFile(settings.UserFilePath):
         """File name of the Pokemon Red rom"""
         description = "Pokemon Red (UE) ROM File"
@@ -40,7 +40,6 @@ class PokemonRedSettings(settings.Group):
         md5s = [PokemonRedProcedurePatch.hash]
     red_rom_file: RedRomFile = RedRomFile(RedRomFile.copy_to)
 
-class PokemonBlueSettings(settings.Group):
     class BlueRomFile(settings.UserFilePath):
         """File name of the Pokemon Blue rom"""
         description = "Pokemon Blue (UE) ROM File"
@@ -48,7 +47,6 @@ class PokemonBlueSettings(settings.Group):
         md5s = [PokemonBlueProcedurePatch.hash]
     blue_rom_file: BlueRomFile = BlueRomFile(BlueRomFile.copy_to)
 
-class PokemonYellowSettings(settings.Group):
     class YellowRomFile(settings.UserFilePath):
         """File name of the Pokemon Yellow rom"""
         description = "Pokemon Yellow (UE) ROM File"
@@ -770,7 +768,7 @@ class PokemonRBYWorld(World):
 class PokemonRedWorld(PokemonRBYWorld):
     game = "Pokemon Red"
 
-    settings: typing.ClassVar[PokemonRedSettings]
+    settings: typing.ClassVar[PokemonRBYSettings]
     item_name_to_id = PokemonRBYWorld.item_name_to_id
     item_name_groups = PokemonRBYWorld.item_name_groups
     patch = PokemonRedProcedurePatch
@@ -792,7 +790,7 @@ class PokemonRedWorld(PokemonRBYWorld):
 class PokemonBlueWorld(PokemonRBYWorld):
     game = "Pokemon Blue"
 
-    settings: typing.ClassVar[PokemonBlueSettings]
+    settings: typing.ClassVar[PokemonRBYSettings]
     item_name_to_id = PokemonRBYWorld.item_name_to_id
     item_name_groups = PokemonRBYWorld.item_name_groups
     patch = PokemonBlueProcedurePatch
@@ -816,7 +814,7 @@ class PokemonYellowWorld(PokemonRBYWorld):
 
     options_dataclass = PokemonYellowOptions
     options: PokemonYellowOptions
-    settings: typing.ClassVar[PokemonYellowSettings]
+    settings: typing.ClassVar[PokemonRBYSettings]
     item_name_to_id = PokemonRBYWorld.item_name_to_id
     item_name_groups = PokemonRBYWorld.item_name_groups
     patch = PokemonYellowProcedurePatch
